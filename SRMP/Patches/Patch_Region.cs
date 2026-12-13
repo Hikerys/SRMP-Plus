@@ -1,13 +1,8 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using MonomiPark.SlimeRancher.Regions;
+using Lidgren.Network;
 using SRMultiplayer.Networking;
 using SRMultiplayer.Packets;
-using System;
-using System.Collections.Generic;
-
-using System.Linq;
-using System.Text;
-using UnityEngine;
 
 namespace SRMultiplayer.Patches
 {
@@ -26,7 +21,7 @@ namespace SRMultiplayer.Patches
                 {
                     ID = netRegion.ID,
                     Load = false
-                }.Send();
+                }.Send(NetDeliveryMethod.ReliableOrdered);
             }
             else if (Globals.LocalPlayer != null)
             {
@@ -51,7 +46,6 @@ namespace SRMultiplayer.Patches
             netRegion.FastForwarder = __instance.gameObject.GetComponent<RanchCellFastForwarder>();
 
             Globals.Regions.Add(netRegion.ID, netRegion);
-
 
             foreach (var landPlotLocation in __instance.gameObject.GetComponentsInChildren<LandPlotLocation>(true))
             {
@@ -224,9 +218,9 @@ namespace SRMultiplayer.Patches
                 {
                     ID = netRegion.ID,
                     Load = true
-                }.Send();
+                }.Send(NetDeliveryMethod.ReliableOrdered);
             }
-            else if(Globals.LocalPlayer != null)
+            else if (Globals.LocalPlayer != null)
             {
                 netRegion.AddPlayer(Globals.LocalPlayer);
             }

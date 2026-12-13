@@ -1,8 +1,4 @@
-﻿using HarmonyLib;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using HarmonyLib;
 using UnityEngine;
 
 namespace SRMultiplayer.Patches
@@ -38,19 +34,22 @@ namespace SRMultiplayer.Patches
         }
     }
 
-    [HarmonyPatch(typeof(SRInput))]
-    [HarmonyPatch("SetInputMode", typeof(SRInput.InputMode))]
+    // InputDirector reads enabled action sets to infer the mode. Let the original
+    // setter enable just one set, even while the multiplayer simulation keeps running.
+    [HarmonyPatch(typeof(SRInput), "SetInputMode", typeof(SRInput.InputMode), typeof(int))]
     class FIX_SRInput_SetInputMode
     {
-        static bool Prefix(SRInput __instance, ref SRInput.InputMode mode)
+        static bool Prefix(SRInput __instance, SRInput.InputMode __0, int __1)
         {
-            if (!Globals.IsMultiplayer) return true;
-
-            if (Globals.PauseState == PauseState.Pause)
+            if (!Globals.IsMultiplayer || __0 != SRInput.InputMode.PAUSE) return true;
+            var stack = __instance.inputModeStack;
+            foreach (var entry in stack.entryStack)
             {
-                __instance.actions.Enabled = true;
-                __instance.pauseActions.Enabled = true;
-                __instance.engageActions.Enabled = false;
+                if (entry.handle != __1 || entry.inputMode != __0) continue;
+                // Repeated enable of the same UI must not push another handle or
+                // disturb a modal dialog that sits above it.
+                if (stack.Peek() == __0 && __instance.GetInputMode() != __0)
+                    __instance.SetInputMode(__0);
                 return false;
             }
             return true;
@@ -148,18 +147,6 @@ namespace SRMultiplayer.Patches
             if (!Globals.IsMultiplayer) return true;
 
             return Globals.PauseState == PauseState.Playing;
-        }
-    }
-
-    [HarmonyPatch(typeof(ResourceCycle))]
-    [HarmonyPatch("RegistryUpdate")]
-    class FIX_ResourceCycle_RegistryUpdate
-    {
-        static bool Prefix()
-        {
-            if (!Globals.IsMultiplayer) return true;
-
-            return true; // Globals.PauseState == PauseState.Playing;
         }
     }
 

@@ -1,8 +1,4 @@
-﻿using Lidgren.Network;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using Lidgren.Network;
 
 namespace SRMultiplayer.Packets
 {
@@ -20,7 +16,7 @@ namespace SRMultiplayer.Packets
 
         public object data;
         public Reason reason;
-        
+
         public PacketKickClient() { }
         public PacketKickClient(NetIncomingMessage im) { Deserialize(im); }
 
@@ -41,14 +37,14 @@ namespace SRMultiplayer.Packets
                 case Reason.Kicked:
                     break;
             }
-            
+
             SRMP.Log($"Kick reason: {reason} - Data: {data}");
         }
 
         public override void Serialize(NetOutgoingMessage om)
         {
             om.Write((ushort)GetPacketType());
-            
+
             om.Write((byte)reason);
 
             switch (reason)

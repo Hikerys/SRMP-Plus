@@ -1,10 +1,6 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace SRMultiplayer.Packets
@@ -38,7 +34,7 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(Actors.Count);
-            foreach(var actorData in Actors)
+            foreach (var actorData in Actors)
             {
                 om.Write(actorData.ID);
                 om.Write(actorData.Owner);
@@ -75,7 +71,7 @@ namespace SRMultiplayer.Packets
                     om.Write(actorData.AnimalModel.nextReproduceTime);
                     om.Write(actorData.AnimalModel.transformTime);
                     om.Write(actorData.AnimalModel.fashions.Count);
-                    foreach(var fashion in actorData.AnimalModel.fashions)
+                    foreach (var fashion in actorData.AnimalModel.fashions)
                     {
                         om.Write((ushort)fashion);
                     }
@@ -86,7 +82,7 @@ namespace SRMultiplayer.Packets
                 {
                     om.Write(actorData.PlortModel.destroyTime);
                 }
-                
+
                 om.Write(actorData.NicknameModValue != null);
                 if (actorData.NicknameModValue != null)
                     om.Write(actorData.NicknameModValue);
@@ -99,7 +95,7 @@ namespace SRMultiplayer.Packets
 
             Actors = new List<ActorData>();
             int actorCount = im.ReadInt32();
-            for(int i = 0; i < actorCount; i++)
+            for (int i = 0; i < actorCount; i++)
             {
                 var actorData = new ActorData()
                 {
@@ -111,7 +107,7 @@ namespace SRMultiplayer.Packets
                     RegionSet = im.ReadByte()
                 };
 
-                if(im.ReadBoolean())
+                if (im.ReadBoolean())
                 {
                     actorData.SlimeModel = new SlimeModel(0, Identifiable.Id.NONE, MonomiPark.SlimeRancher.Regions.RegionRegistry.RegionSetId.HOME, null);
                     actorData.SlimeModel.emotionAgitation = new SlimeEmotions.EmotionState(SlimeEmotions.Emotion.AGITATION, im.ReadFloat(), 0, 0, 0);
@@ -121,7 +117,7 @@ namespace SRMultiplayer.Packets
                     actorData.SlimeModel.isGlitch = im.ReadBoolean();
                     actorData.SlimeModel.fashions = new List<Identifiable.Id>();
                     int fashionCount = im.ReadInt32();
-                    for(int j = 0; j < fashionCount; j++)
+                    for (int j = 0; j < fashionCount; j++)
                     {
                         actorData.SlimeModel.fashions.Add((Identifiable.Id)im.ReadUInt16());
                     }
@@ -149,12 +145,12 @@ namespace SRMultiplayer.Packets
                     actorData.PlortModel = new PlortModel(0, Identifiable.Id.NONE, MonomiPark.SlimeRancher.Regions.RegionRegistry.RegionSetId.HOME, new GameObject());
                     actorData.PlortModel.destroyTime = im.ReadDouble();
                 }
-                
+
                 if (im.ReadBoolean())
                 {
                     actorData.NicknameModValue = im.ReadString();
                 }
-                
+
                 Actors.Add(actorData);
             }
         }

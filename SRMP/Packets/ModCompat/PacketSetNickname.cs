@@ -9,8 +9,8 @@ namespace SRMultiplayer.Packets.ModCompat
         public bool type;
         public int actorId;
         public string gordoId;
-        
-        public PacketSetNickname() {}
+
+        public PacketSetNickname() { }
         public PacketSetNickname(NetIncomingMessage im) { Deserialize(im); }
     }
 }

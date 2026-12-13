@@ -1,6 +1,5 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using SRMultiplayer.Packets;
-using UnityEngine;
 
 namespace SRMultiplayer.Patches
 {

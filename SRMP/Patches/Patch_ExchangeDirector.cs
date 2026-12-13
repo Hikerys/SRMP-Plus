@@ -1,12 +1,5 @@
-﻿using HarmonyLib;
-using SRMultiplayer.Networking;
+using HarmonyLib;
 using SRMultiplayer.Packets;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using UnityEngine;
 
 namespace SRMultiplayer.Patches
 {
@@ -30,7 +23,7 @@ namespace SRMultiplayer.Patches
                     __instance.worldModel.nextDailyOfferCreateTime = __instance.GetNextDailyOfferCreateTime();
                     __instance.PrepareNextDailyOffer();
                     __instance.OfferDidChange();
-                    
+
                     new PacketExchangePrepareDaily()
                     {
                         pendingOfferRancherIds = __instance.worldModel.pendingOfferRancherIds

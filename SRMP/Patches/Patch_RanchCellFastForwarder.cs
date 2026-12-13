@@ -1,12 +1,5 @@
-﻿using HarmonyLib;
-using MonomiPark.SlimeRancher.DataModel;
-using SRMultiplayer;
+using HarmonyLib;
 using SRMultiplayer.Networking;
-using System;
-using System.IO;
-using System.Linq;
-using System.Reflection;
-using UnityEngine;
 
 namespace SRMultiplayer.Patches
 {
@@ -54,7 +47,7 @@ namespace SRMultiplayer.Patches
         static bool Prefix(RanchCellFastForwarder __instance)
         {
             if (!Globals.IsMultiplayer) return true;
-            
+
             return false;
         }
     }

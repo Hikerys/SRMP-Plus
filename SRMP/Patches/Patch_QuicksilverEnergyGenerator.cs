@@ -1,14 +1,5 @@
-﻿using HarmonyLib;
-using MonomiPark.SlimeRancher.Regions;
-using SRMultiplayer.Networking;
+using HarmonyLib;
 using SRMultiplayer.Packets;
-using System;
-using System.Collections;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using UnityEngine;
 
 namespace SRMultiplayer.Patches
 {
@@ -57,7 +48,7 @@ namespace SRMultiplayer.Patches
         {
             if (!Globals.IsMultiplayer || Globals.HandlePacket) return;
 
-            if(state == QuicksilverEnergyGenerator.State.COOLDOWN && !enableSFX)
+            if (state == QuicksilverEnergyGenerator.State.COOLDOWN && !enableSFX)
             {
                 new PacketRaceEnd()
                 {

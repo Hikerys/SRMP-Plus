@@ -1,9 +1,5 @@
-﻿using Lidgren.Network;
-using System;
+using Lidgren.Network;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace SRMultiplayer.Packets
@@ -27,7 +23,7 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(Turrets.Count);
-            foreach(var turret in Turrets)
+            foreach (var turret in Turrets)
             {
                 om.Write(turret.Index);
                 om.Write(turret.Rotation);
@@ -40,7 +36,7 @@ namespace SRMultiplayer.Packets
 
             Turrets = new List<TurretData>();
             int turretCount = im.ReadInt32();
-            for(int i = 0; i < turretCount; i++)
+            for (int i = 0; i < turretCount; i++)
             {
                 Turrets.Add(new TurretData()
                 {

@@ -1,4 +1,4 @@
-﻿namespace SRMultiplayer.Packets
+namespace SRMultiplayer.Packets
 {
     public enum PacketType : ushort
     {
@@ -117,14 +117,14 @@
         RaceTrigger = 111,
         PlayerChat = 112,
         KickPlayer = 113,
-        
+
         // Mod support - VR
         VRPositions = 114,
-        
+
         // Mod support - Nicknames
         SetNickname = 115,
-        
+
         // Mod support - HolySlimes
-        SpiritSlimeMode = 116,
+        // ID 116 is reserved for the retired spirit mode packet.
     }
 }

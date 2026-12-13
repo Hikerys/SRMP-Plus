@@ -1,11 +1,7 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using SRMultiplayer.Networking;
 using SRMultiplayer.Packets;
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace SRMultiplayer.Patches
@@ -31,7 +27,7 @@ namespace SRMultiplayer.Patches
         {
             if (!Globals.IsMultiplayer || Globals.HandlePacket) return;
 
-            if(__result)
+            if (__result)
             {
                 Identifiable component = col.GetComponent<Identifiable>();
                 List<SlimeDiet.EatMapEntry> eatMap = __instance.slimeDefinition.Diet.EatMap;

@@ -1,11 +1,6 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using SRMultiplayer.Networking;
-using SRMultiplayer.Packets;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using UnityEngine;
 
 namespace SRMultiplayer.Patches
 {
@@ -15,11 +10,11 @@ namespace SRMultiplayer.Patches
     {
         static bool Prefix(SiloStorage __instance)
         {
-            if(__instance.ammo == null)
+            if (__instance.ammo == null)
             {
                 __instance.ammo = new NetworkAmmo(__instance, __instance.type.GetContents(), __instance.numSlots, __instance.numSlots, new Predicate<Identifiable.Id>[__instance.numSlots], (Identifiable.Id id, int index) => __instance.maxAmmo);
             }
-            else if(!(__instance.ammo is NetworkAmmo))
+            else if (!(__instance.ammo is NetworkAmmo))
             {
                 __instance.ammo = new NetworkAmmo(__instance, __instance.type.GetContents(), __instance.numSlots, __instance.numSlots, new Predicate<Identifiable.Id>[__instance.numSlots], (Identifiable.Id id, int index) => __instance.maxAmmo);
             }

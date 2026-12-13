@@ -1,10 +1,5 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using SRMultiplayer.Networking;
-using SRMultiplayer.Packets;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using UnityEngine;
 
 namespace SRMultiplayer.Patches
@@ -15,31 +10,24 @@ namespace SRMultiplayer.Patches
     {
         static void Postfix(Identifiable __instance)
         {
-            if (!Globals.IsMultiplayer || Globals.HandlePacket || __instance.id == Identifiable.Id.NONE || Identifiable.SCENE_OBJECTS.Contains(__instance.id)) return;
+            var actor = __instance.GetComponent<NetworkActor>();
+            if (actor != null && Globals.Actors.TryGetValue(actor.ID, out var registered) && registered == actor)
+                Globals.Actors.Remove(actor.ID);
+        }
+    }
+}
 
-            var netActor = __instance.GetComponent<NetworkActor>();
-            if (netActor != null)
-            {
-                if (Globals.Actors.ContainsKey(netActor.ID))
-                {
-                    //check if this is an exchange box
-                    var exchangeBreakOnImpact = netActor.GetComponentInChildren<ExchangeBreakOnImpact>();
-                    if (exchangeBreakOnImpact != null)
-                    {
-                        //exchange box was found processing it with the ondestroy command instead of just removing it!
-                        //netActor.OnDestroyEffect();
-                        //Destroyer.DestroyActor(netActor.gameObject, "NetworkHandlerServer.OnActorDestroy");
-                    }
-                    
-                    //make sure the actor still gets cleaned up
-                    Globals.Actors.Remove(netActor.ID);
-                    
-                    new PacketActorDestroy()
-                    {
-                        ID = netActor.ID
-                    }.Send();
-                }
-            }
+namespace SRMultiplayer.Patches
+{
+    // The food index may still contain a destroyed Unity object for a frame.
+    [HarmonyPatch(typeof(Identifiable), nameof(Identifiable.IsEdible), typeof(GameObject))]
+    internal static class SkipDestroyedFood
+    {
+        static bool Prefix(GameObject __0, ref bool __result)
+        {
+            if (__0 != null) return true;
+            __result = false;
+            return false;
         }
     }
 }

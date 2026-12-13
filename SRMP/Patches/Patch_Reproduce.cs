@@ -1,10 +1,5 @@
-﻿using HarmonyLib;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using HarmonyLib;
 using SRMultiplayer.Packets;
-using UnityEngine;
 using SRMultiplayer.Networking;
 
 namespace SRMultiplayer.Patches

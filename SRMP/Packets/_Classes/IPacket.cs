@@ -1,24 +1,15 @@
-﻿using Lidgren.Network;
-using SRMultiplayer.Networking;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
+using Lidgren.Network;
 
 namespace SRMultiplayer.Packets
 {
     public interface IPacket
     {
         PacketType GetPacketType();
-        /// <summary>
-        /// Searilizes the given packet item 
-        /// </summary>
-        /// <param name="om">Outgoing Message that the packet should be added to</param>
+
+        /// <summary>Writes the packet type and payload to the outgoing message.</summary>
         void Serialize(NetOutgoingMessage om);
-        /// <summary>
-        /// Deserializes the given packet item 
-        /// </summary>
-        /// <param name="om">Incoming Message that the packet should be deserialized from</param>
-        void Deserialize(NetIncomingMessage im);     
+
+        /// <summary>Reads the payload after the dispatcher has consumed the packet type.</summary>
+        void Deserialize(NetIncomingMessage im);
     }
 }

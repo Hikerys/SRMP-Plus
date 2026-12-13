@@ -1,164 +1,73 @@
-﻿using Microsoft.Win32;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 
 namespace SRMultiplayer
 {
-    public class ConsoleInput
+    internal sealed class ConsoleInput
     {
-        public string inputString = "";
-        public event Action<string> OnInputText;
+        private const int HistoryLimit = 10;
+        private readonly List<string> history = new List<string>();
+        private string line = "";
+        private int index = -1;
+        internal event Action<string> OnInputText;
 
-        /// <summary>
-        /// Handle updates the console
-        /// This is to catch key presses and process them
-        /// </summary>
-        public void Update()
+        internal void Update()
         {
-            if (Console.KeyAvailable)
+            if (!Console.KeyAvailable) return;
+            var key = Console.ReadKey(true);
+            switch (key.Key)
             {
-                ConsoleKeyInfo consoleKeyInfo = Console.ReadKey();
-
-                switch (consoleKeyInfo.Key)
-                {
-                    case ConsoleKey.Enter: this.OnEnter(); break;
-                    case ConsoleKey.Backspace: this.OnBackspace(); break;
-                    case ConsoleKey.Escape: this.OnEscape(); break;
-                    case ConsoleKey.UpArrow: this.GetCommand(1); break;
-                    case ConsoleKey.DownArrow: this.GetCommand(-1); break;
-                    default:
-                        //check if pressed key is a character
-                        bool flag = consoleKeyInfo.KeyChar > '\0';
-                        if (flag)
-                        {
-                            //if so at it tothe input line
-                            this.inputString += consoleKeyInfo.KeyChar.ToString();
-                            this.RedrawInputLine();
-                        }
+                case ConsoleKey.Enter:
+                    Console.WriteLine();
+                    string command = line;
+                    line = "";
+                    index = -1;
+                    if (!string.IsNullOrWhiteSpace(command))
+                    {
+                        history.Insert(0, command);
+                        if (history.Count > HistoryLimit) history.RemoveAt(HistoryLimit);
+                        OnInputText?.Invoke(command);
+                    }
+                    break;
+                case ConsoleKey.Backspace:
+                    if (line.Length > 0) line = line.Substring(0, line.Length - 1);
+                    break;
+                case ConsoleKey.Escape:
+                    line = "";
+                    index = -1;
+                    break;
+                case ConsoleKey.UpArrow:
+                case ConsoleKey.DownArrow:
+                    if (history.Count == 0)
+                    {
+                        Console.WriteLine(Loc.T("История команд пуста"));
                         break;
-                }
+                    }
+                    int step = key.Key == ConsoleKey.UpArrow ? 1 : -1;
+                    index = Math.Max(-1, Math.Min(history.Count - 1, index + step));
+                    line = index < 0 ? "" : history[index];
+                    break;
+                default:
+                    if (!char.IsControl(key.KeyChar) && line.Length < Console.BufferWidth - 3)
+                        line += key.KeyChar;
+                    break;
             }
-
-
-
+            RedrawInputLine();
         }
 
-
-        #region Console Processors
-        /// <summary>
-        /// Clears out the current console line
-        /// </summary>
-        public void ClearLine()
+        internal void ClearLine()
         {
+            int length = Console.CursorLeft;
             Console.CursorLeft = 0;
-            Console.Write(new string(' ', Console.BufferWidth));
-            Console.CursorTop--;
+            Console.Write(new string(' ', length));
             Console.CursorLeft = 0;
         }
-        /// <summary>
-        /// Used to redraw the input line incase we had to hold for console write lines
-        /// </summary>
-        public void RedrawInputLine()
+
+        internal void RedrawInputLine()
         {
-            bool flag = Console.CursorLeft > 0;
-            if (flag)
-            {
-                this.ClearLine();
-            }
+            if (Console.CursorLeft != 0) ClearLine();
             Console.ForegroundColor = ConsoleColor.Green;
-            Console.Write("> ");
-            Console.Write(this.inputString);
+            Console.Write("> " + line);
         }
-        #endregion region
-
-        #region Key Press Events
-        /// <summary>
-        /// Process Backspace pressed
-        /// </summary>
-        internal void OnBackspace()
-        {
-            bool flag = this.inputString.Length <= 0;
-            if (!flag)
-            {
-                this.inputString = this.inputString.Substring(0, this.inputString.Length - 1);
-                this.RedrawInputLine();
-            }
-        }
-        /// <summary>
-        /// Process Escape  pressed
-        /// </summary>
-        internal void OnEscape()
-        {
-            this.ClearLine();
-            this.inputString = "";
-            this.RedrawInputLine();
-        }
-        
-        /// <summary>
-        /// Process Enter pressed
-        /// </summary>
-        internal void OnEnter()
-        {
-            this.ClearLine();
-            Console.ForegroundColor = ConsoleColor.Green;
-            Console.WriteLine("> " + this.inputString);
-            string obj = this.inputString;
-            this.inputString = "";
-            bool flag = this.OnInputText != null;
-            if (flag)
-            {
-                //on text inputed reset the search loc and cycle the search tree
-                searchLoc = -1; //searchLoc set to -1 to always go to place 0 on first arrow
-                AddToCommandTree(obj);
-
-                this.OnInputText(obj);
-            }
-        }
-
-        #endregion
-
-        #region Command History Retrieval
-        List<string> cmdTree = new List<string>();
-        int maxCommands = 10;
-        /// <summary>
-        /// Manages the Command tree for the up and down arrows
-        /// </summary>
-        /// <param name="cmdText"></param>
-        internal void AddToCommandTree(string cmdText)
-        {
-            cmdTree.Insert(0, cmdText);
-
-            //if tree gets larger than 10 remove the 11th item
-            if (cmdTree.Count > maxCommands) { cmdTree.RemoveAt(10); };
-        }
-
-
-        //handle internal cycling of last 10 commands
-        int searchLoc = -1;
-        /// <summary>
-        /// Gets the command at the designaed slot from the current possition
-        /// </summary>
-        /// <param name="diff">Possition from the current Command </param>
-        internal void GetCommand(int diff)
-        {
-            if (cmdTree.Count > 0)
-            {
-                searchLoc = searchLoc + diff;
-                //prevent below 0 or over max position
-                if (searchLoc > (cmdTree.Count - 1)) searchLoc = (cmdTree.Count - 1);
-                if (searchLoc < 0) searchLoc = 0;
-
-                //if a new location is found enter the search text in the input and redraw it.
-                this.inputString = cmdTree[searchLoc];
-                this.RedrawInputLine();
-            }
-            else
-            {
-                Console.WriteLine("cmdTree is empty");
-            }
-        }
-        #endregion
     }
 }

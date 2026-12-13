@@ -1,10 +1,6 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace SRMultiplayer.Packets
 {
@@ -27,12 +23,12 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(Gordos.Count);
-            foreach(var gordo in Gordos)
+            foreach (var gordo in Gordos)
             {
                 om.Write(gordo.ID);
                 om.Write(gordo.Model.gordoEatenCount);
                 om.Write(gordo.Model.fashions.Count);
-                foreach(var fashion in gordo.Model.fashions)
+                foreach (var fashion in gordo.Model.fashions)
                 {
                     om.Write((ushort)fashion);
                 }
@@ -51,7 +47,7 @@ namespace SRMultiplayer.Packets
 
             Gordos = new List<GordoData>();
             int gordoCount = im.ReadInt32();
-            for(int i = 0; i < gordoCount; i++)
+            for (int i = 0; i < gordoCount; i++)
             {
                 var gordoData = new GordoData()
                 {
@@ -62,7 +58,7 @@ namespace SRMultiplayer.Packets
                     }
                 };
                 int fashionCount = im.ReadInt32();
-                for(int j = 0; j < fashionCount; j++)
+                for (int j = 0; j < fashionCount; j++)
                 {
                     gordoData.Model.fashions.Add((Identifiable.Id)im.ReadUInt16());
                 }

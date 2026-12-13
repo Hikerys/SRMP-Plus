@@ -1,12 +1,5 @@
-﻿using Lidgren.Network;
-using MonomiPark.SlimeRancher.DataModel;
-using System;
+using Lidgren.Network;
 using System.Collections.Generic;
-using System.Data;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using static SRMultiplayer.Packets.PacketAccessDoors;
 
 namespace SRMultiplayer.Packets
 {
@@ -18,7 +11,6 @@ namespace SRMultiplayer.Packets
             Layer,
             Speed,
             Parameters
-
         }
 
         public byte ID;
@@ -63,14 +55,7 @@ namespace SRMultiplayer.Packets
             }
         }
 
-        /// <summary>
-        /// mark construction inheritance incase we need it
-        /// </summary>
-        public PacketPlayerAnimation() : base() { }
-        /// <summary>
-        /// mark construction inheritance so the deserialization automatically happens for is
-        /// since the base decalres this
-        /// </summary>
+        public PacketPlayerAnimation() { }
         public PacketPlayerAnimation(NetIncomingMessage im) : base(im) { }
 
         public override void Serialize(NetOutgoingMessage om)
@@ -129,5 +114,4 @@ namespace SRMultiplayer.Packets
             }
         }
     }
-
 }

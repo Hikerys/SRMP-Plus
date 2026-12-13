@@ -1,10 +1,6 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace SRMultiplayer.Packets
 {
@@ -26,7 +22,7 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(PuzzleSlots.Count);
-            foreach(var puzzleSlotData in PuzzleSlots)
+            foreach (var puzzleSlotData in PuzzleSlots)
             {
                 om.Write(puzzleSlotData.ID);
                 om.Write(puzzleSlotData.Model.filled);
@@ -39,7 +35,7 @@ namespace SRMultiplayer.Packets
 
             PuzzleSlots = new List<PuzzleSlotData>();
             int puzzleSlotCount = im.ReadInt32();
-            for(int i = 0; i < puzzleSlotCount; i++)
+            for (int i = 0; i < puzzleSlotCount; i++)
             {
                 PuzzleSlots.Add(new PuzzleSlotData()
                 {

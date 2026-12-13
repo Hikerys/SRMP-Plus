@@ -1,13 +1,7 @@
-﻿using HarmonyLib;
-using MonomiPark.SlimeRancher.DataModel;
-using SRMultiplayer;
+using HarmonyLib;
 using SRMultiplayer.Networking;
 using SRMultiplayer.Packets;
 using System;
-using System.Collections.Generic;
-using System.IO;
-using System.Linq;
-using System.Reflection;
 using UnityEngine;
 
 namespace SRMultiplayer.Patches
@@ -30,7 +24,7 @@ namespace SRMultiplayer.Patches
                     Count = amount
                 }.Send();
             }
-            else if(__instance is NetworkPlayerAmmo)
+            else if (__instance is NetworkPlayerAmmo)
             {
                 SRMP.Log($"DecrementSelectedAmmo {((NetworkPlayerAmmo)__instance).ID} {amount}", "PLAYERAMMO");
             }
@@ -166,7 +160,7 @@ namespace SRMultiplayer.Patches
                     Emotions = __instance.Slots[slotIdx].emotions
                 }.Send();
             }
-            else if(__instance is NetworkDroneAmmo && __result)
+            else if (__instance is NetworkDroneAmmo && __result)
             {
                 new PacketDroneAmmoAdd()
                 {
@@ -212,7 +206,7 @@ namespace SRMultiplayer.Patches
                                 Emotions = __instance.Slots[i].emotions
                             }.Send();
                         }
-                        else if(__instance is NetworkPlayerAmmo)
+                        else if (__instance is NetworkPlayerAmmo)
                         {
                             SRMP.Log($"MaybeAddToSlot1 {((NetworkPlayerAmmo)__instance).ID} {id} {i}", "PLAYERAMMO");
                         }

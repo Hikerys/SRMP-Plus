@@ -1,8 +1,4 @@
-﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
 
@@ -146,7 +142,7 @@ namespace SRMultiplayer.Packets
             }
 
             om.Write(LemonTrees.Count);
-            foreach(var tree in LemonTrees)
+            foreach (var tree in LemonTrees)
             {
                 om.Write(tree);
             }
@@ -276,7 +272,7 @@ namespace SRMultiplayer.Packets
 
             LemonTrees = new List<string>();
             count = im.ReadInt32();
-            for(int i = 0; i < count; i++)
+            for (int i = 0; i < count; i++)
             {
                 LemonTrees.Add(im.ReadString());
             }

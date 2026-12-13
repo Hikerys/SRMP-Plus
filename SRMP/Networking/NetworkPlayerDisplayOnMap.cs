@@ -1,8 +1,3 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using MonomiPark.SlimeRancher.Regions;
 using UnityEngine;
 
@@ -27,7 +22,7 @@ namespace SRMultiplayer.Networking
 
         private void Update()
         {
-            if(SRSingleton<Map>.Instance.mapUI.gameObject.activeInHierarchy)
+            if (SRSingleton<Map>.Instance.mapUI.gameObject.activeInHierarchy)
             {
                 if (ShowOnMap())
                 {
@@ -105,13 +100,6 @@ namespace SRMultiplayer.Networking
                 }
             }
             return result;
-        }
-
-        private bool IsInHiddenCell()
-        {
-            return (from r in Member.regions
-                    where r.cellDir.notShownOnMap
-                    select r).Count<Region>() > 0;
         }
     }
 }

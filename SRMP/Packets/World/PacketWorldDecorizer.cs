@@ -1,9 +1,5 @@
-﻿using Lidgren.Network;
-using System;
+using Lidgren.Network;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace SRMultiplayer.Packets
 {
@@ -21,14 +17,14 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(Contents.Count);
-            foreach(var content in Contents)
+            foreach (var content in Contents)
             {
                 om.Write((ushort)content.Key);
                 om.Write(content.Value);
             }
 
             om.Write(Settings.Count);
-            foreach(var settings in Settings)
+            foreach (var settings in Settings)
             {
                 om.Write(settings.Key);
                 om.Write(settings.Value);
@@ -41,14 +37,14 @@ namespace SRMultiplayer.Packets
 
             Contents = new Dictionary<Identifiable.Id, int>();
             int contentCount = im.ReadInt32();
-            for(int i = 0; i < contentCount; i++)
+            for (int i = 0; i < contentCount; i++)
             {
                 Contents.Add((Identifiable.Id)im.ReadUInt16(), im.ReadInt32());
             }
 
             Settings = new Dictionary<string, ushort>();
             int settingsCount = im.ReadInt32();
-            for(int i = 0; i < settingsCount; i++)
+            for (int i = 0; i < settingsCount; i++)
             {
                 Settings.Add(im.ReadString(), im.ReadUInt16());
             }

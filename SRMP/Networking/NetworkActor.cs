@@ -1,18 +1,8 @@
-﻿using DG.Tweening;
 using MonomiPark.SlimeRancher.Regions;
 using SRMultiplayer.Packets;
-using System;
+using System.Collections;
 using System.Collections.Generic;
-using System.Linq;
-using System.Net.Sockets;
-using System.Text;
-using System.Threading.Tasks;
-using HarmonyLib;
 using Lidgren.Network;
-#if SRML
-using SRML;
-#endif
-using SRMultiplayer.Networking.ModCompat;
 using UnityEngine;
 
 namespace SRMultiplayer.Networking
@@ -23,7 +13,8 @@ namespace SRMultiplayer.Networking
         public byte Owner;
         public ushort Ident;
         public byte RegionSet;
-        public bool IsLocal { get { return Owner == Globals.LocalID; } }
+        public bool IsLocal { get { return Owner != 0 && Owner == Globals.LocalID; } }
+        internal bool CanSimulateLocally => isActiveAndEnabled && (m_RegionMember == null || !m_RegionMember.hibernating);
         public List<NetworkPlayer> KnownPlayers = new List<NetworkPlayer>();
 
         private Rigidbody m_Rigidbody;
@@ -44,11 +35,6 @@ namespace SRMultiplayer.Networking
         public ResourceCycle ResourceCycle;
         public DestroyPlortAfterTime DestroyPlortAfterTime;
 
-#if SRML
-        // Mod Compatibility
-        public NetworkSpiritSlime SpiritModdedBehavior;
-#endif
-        
         private void Awake()
         {
             m_Rigidbody = GetComponentInChildren<Rigidbody>();
@@ -61,20 +47,11 @@ namespace SRMultiplayer.Networking
             m_PreviousEmotions.Add(SlimeEmotions.Emotion.AGITATION, 0);
             m_PreviousEmotions.Add(SlimeEmotions.Emotion.FEAR, 0);
             m_PreviousEmotions.Add(SlimeEmotions.Emotion.HUNGER, 0);
-
-            #if SRML
-            if (SRModLoader.IsModPresent("holyslimes") &&
-                TryGetComponent(AccessTools.TypeByName("HolySlimes.Behaviors.SpiritHealOrDrain"), out var spirit))
-            {
-                SpiritModdedBehavior = gameObject.AddComponent<NetworkSpiritSlime>();
-                SpiritModdedBehavior.HealOrDrainComponent = spirit;
-            }
-            #endif
         }
 
         private void OnEnable()
         {
-            if (Owner == 0)
+            if (Globals.IsMultiplayer && Owner == 0 && IsRegistered())
             {
                 TakeOwnership();
             }
@@ -82,10 +59,24 @@ namespace SRMultiplayer.Networking
 
         private void OnDisable()
         {
-            if (IsLocal)
+            if (Globals.IsMultiplayer && IsLocal && IsRegistered() && SRMP.Instance != null)
             {
-                DropOwnership();
+                SRMP.Instance.StartCoroutine(ReleaseDisabledActor());
             }
+        }
+
+        private IEnumerator ReleaseDisabledActor()
+        {
+            // Destroy disables the actor before removing it. Let its destroy handler
+            // run first so the current owner can still report a gameplay deletion.
+            yield return null;
+            if (this != null && !isActiveAndEnabled && Globals.IsMultiplayer && IsLocal && IsRegistered())
+                DropOwnership();
+        }
+
+        private bool IsRegistered()
+        {
+            return Globals.Actors.TryGetValue(ID, out var actor) && actor == this;
         }
 
         private void Update()
@@ -131,13 +122,6 @@ namespace SRMultiplayer.Networking
                             Hunger = m_PreviousEmotions[SlimeEmotions.Emotion.HUNGER]
                         }.Send();
                     }
-
-#if SRML
-                    if (SpiritModdedBehavior != null)
-                    {
-                        // SpiritModdedBehavior.UpdatePacket();
-                    }
-#endif
                 }
             }
             else
@@ -195,7 +179,8 @@ namespace SRMultiplayer.Networking
         {
             if (Globals.IsServer)
             {
-                SetOwnership(Globals.LocalID);
+                PublishOwnership(Globals.LocalID);
+                return;
             }
 
             new PacketActorOwner()
@@ -207,24 +192,45 @@ namespace SRMultiplayer.Networking
 
         public void DropOwnership()
         {
-            SetOwnership(0);
+            if (Globals.IsServer)
+            {
+                PublishOwnership(0);
+                return;
+            }
+
+            SetOwnership(0, claimUnowned: false);
 
             new PacketActorOwner()
             {
                 ID = ID,
                 Owner = 0
-            }.Send();
+            }.Send(NetDeliveryMethod.ReliableOrdered);
+        }
+
+        internal void PublishOwnership(byte owner)
+        {
+            SetOwnership(owner, claimUnowned: false);
+            new PacketActorOwner { ID = ID, Owner = owner }.SendToAll(NetDeliveryMethod.ReliableOrdered);
         }
 
         public void SetOwnership(byte id)
         {
+            SetOwnership(id, claimUnowned: true);
+        }
+
+        internal void SetOwnership(byte id, bool claimUnowned)
+        {
+            if (Owner == id)
+                return;
+
             Owner = id;
 
             if (Owner != Globals.LocalID)
             {
-                if (SRSingleton<SceneContext>.Instance.Player != null)
+                var scene = SRSingleton<SceneContext>.Instance;
+                if (scene != null && scene.Player != null)
                 {
-                    var weapon = SRSingleton<SceneContext>.Instance.Player.GetComponentInChildren<WeaponVacuum>();
+                    var weapon = scene.Player.GetComponentInChildren<WeaponVacuum>();
                     if (weapon != null && weapon.held != null && weapon.held.GetComponent<NetworkActor>() != null && weapon.held.GetComponent<NetworkActor>().ID == ID)
                     {
                         weapon.DropAllVacced();
@@ -239,7 +245,7 @@ namespace SRMultiplayer.Networking
                 }
             }
 
-            if (Owner == 0 && gameObject.activeInHierarchy)
+            if (claimUnowned && Owner == 0 && CanSimulateLocally)
             {
                 TakeOwnership();
             }

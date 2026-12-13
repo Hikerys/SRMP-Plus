@@ -1,25 +1,20 @@
-﻿using Lidgren.Network;
-using SRMultiplayer;
+using Lidgren.Network;
 using SRMultiplayer.Networking;
 using SRMultiplayer.Packets;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using Epic.OnlineServices.P2P;
 using UnityEngine;
 
 namespace SRMultiplayer
 {
     /// <summary>
     /// Extends multiple objects to add extras functionality
-    /// 
+    ///
     /// </summary>
     public static class Extensions
     {
         public static void Rebuild(this RefineryUI ui)
         {
-            foreach(Transform child in ui.inventoryGridPanel.transform)
+            foreach (Transform child in ui.inventoryGridPanel.transform)
             {
                 GameObject.Destroy(child.gameObject);
             }
@@ -86,33 +81,15 @@ namespace SRMultiplayer
         }
         #endregion
 
-        private static PacketReliability GetEpicReliability(NetDeliveryMethod r)
-        {
-            switch (r)
-            {
-                case NetDeliveryMethod.Unreliable:
-                    return PacketReliability.UnreliableUnordered;
-                case NetDeliveryMethod.ReliableOrdered:
-                case NetDeliveryMethod.ReliableSequenced:
-                    return PacketReliability.ReliableOrdered;
-                case NetDeliveryMethod.ReliableUnordered:
-                    return PacketReliability.ReliableUnordered;
-                case NetDeliveryMethod.UnreliableSequenced:
-                case NetDeliveryMethod.Unknown:
-                default:
-                    return PacketReliability.UnreliableUnordered;
-            }
-        }
-        
         #region Packet Handling Extensions
         public static void Send(this Packet packet, NetDeliveryMethod method = NetDeliveryMethod.Unreliable, int sequence = 0)
         {
-            if(!Globals.IsClient)
+            if (!Globals.IsClient)
             {
-                NetworkServer.Instance.SendPacketToAll(packet, null, GetEpicReliability(method));
+                NetworkServer.Instance?.SendPacketToAll(packet, null, method);
                 return;
             }
-            NetworkClient.Instance.SendPacket(packet, GetEpicReliability(method));
+            NetworkClient.Instance.SendPacket(packet, method);
         }
 
         public static void Send(this Packet packet, NetworkPlayer player, NetDeliveryMethod method = NetDeliveryMethod.Unreliable, int sequence = 0)
@@ -123,7 +100,7 @@ namespace SRMultiplayer
                 return;
             }
 
-            NetworkServer.Instance.SendPacket(Globals.PlayerToEpic[player.ID], packet, GetEpicReliability(method));
+            NetworkServer.Instance.SendPacket(player.ID, packet, method);
         }
 
         public static void SendToAll(this Packet packet, NetDeliveryMethod method = NetDeliveryMethod.Unreliable, int sequence = 0)
@@ -134,9 +111,8 @@ namespace SRMultiplayer
                 return;
             }
 
-            NetworkServer.Instance.SendPacketToAll(packet, null, GetEpicReliability(method));
+            NetworkServer.Instance?.SendPacketToAll(packet, null, method);
         }
-
 
         public static void SendToAllExcept(this Packet packet, NetworkPlayer player, NetDeliveryMethod method = NetDeliveryMethod.Unreliable, int sequence = 0)
         {
@@ -145,8 +121,8 @@ namespace SRMultiplayer
                 SRMP.Log("Trying to send packet as server while not server");
                 return;
             }
-            
-            NetworkServer.Instance.SendPacketToAll(packet, Globals.PlayerToEpic[player.ID], GetEpicReliability(method));
+
+            NetworkServer.Instance.SendPacketToAll(packet, player.ID, method);
         }
 
         #endregion
@@ -168,7 +144,7 @@ namespace SRMultiplayer
         public static T GetOrAddComponent<T>(this GameObject obj) where T : Component
         {
             var comp = obj.GetComponent<T>();
-            if(comp == null)
+            if (comp == null)
             {
                 return obj.AddComponent<T>();
             }
@@ -191,7 +167,7 @@ namespace SRMultiplayer
 
         public static string GetGameObjectPath(this Transform transform, bool withID = true)
         {
-            string path = transform.name + (withID ?  transform.GetSiblingIndex().ToString() : "");
+            string path = transform.name + (withID ? transform.GetSiblingIndex().ToString() : "");
             while (transform.parent != null)
             {
                 transform = transform.parent;
@@ -205,39 +181,22 @@ namespace SRMultiplayer
             return GetGameObjectPath(transform.transform, withID);
         }
 
-        public static bool GetBit(this byte b, int bitNumber)
-        {
-            return (b & (1 << bitNumber)) != 0;
-        }
-
-        public static byte SetBit(this byte b, int position, bool value)
-        {
-            if(value)
-            {
-                return (byte)(b | (1 << position));
-            }
-            else
-            {
-                return (byte)(b & ~(1 << position));
-            }
-        }
-
         public static Transform FindDisabled(this Transform transform, string name)
         {
-            if(transform.name.Equals(name, StringComparison.CurrentCulture))
+            if (transform.name.Equals(name, StringComparison.CurrentCulture))
             {
                 return transform;
             }
-            foreach(Transform child in transform)
+            foreach (Transform child in transform)
             {
                 var found = FindDisabled(child, name);
-                if(found != null)
+                if (found != null)
                 {
                     return found;
                 }
             }
             return null;
         }
-        #endregion 
+        #endregion
     }
 }

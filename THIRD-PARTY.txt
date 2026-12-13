@@ -1,0 +1,48 @@
+Lidgren.Network
+
+Copyright (c) 2010 Michael Lidgren
+
+Permission is hereby granted, free of charge, to any person obtaining a copy of this software
+and associated documentation files (the "Software"), to deal in the Software without
+restriction, including without limitation the rights to use, copy, modify, merge, publish,
+distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom
+the Software is furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all copies or
+substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED,
+INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR
+PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE
+LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
+TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE
+USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+SRMP+ retains only the message buffer, serialization helpers and delivery
+identifiers from Lidgren.Network. The legacy transport, authentication
+library and bundled big integer implementation are excluded.
+https://github.com/lidgren/lidgren-network-gen3
+
+External components
+-------------------
+Slime Rancher and the Unity runtime belong to their respective owners.
+The local Standalone setup uses UnityCoreMod, UnityEngine.CoreModule,
+System.Runtime.Serialization, Harmony by Andreas Pardeike and Json.NET
+by James Newton-King. These binaries and the original SRMP animation
+bundle are not included in the SRMP+ release. Their own terms apply.
+
+Harmony     https://github.com/pardeike/Harmony/blob/master/LICENSE
+Json.NET    https://github.com/JamesNK/Newtonsoft.Json/blob/12.0.1/LICENSE.md
+
+Installer
+---------
+The installer uses the Go standard library. See GO-LICENSE.txt in the
+player packages or installer/GO-LICENSE.txt in the source tree.
+
+Setup retrieves only verified dependencies from these upstream projects.
+https://github.com/ZervoZadachin/srmp-public/releases
+https://github.com/SkyyWasTaken/srmp-public/releases
+
+The old multiplayer DLL is read as data for its animation bundle. It is
+never executed or installed. The SRMP+ download includes no game binaries,
+third-party loader DLLs or animation bundle.

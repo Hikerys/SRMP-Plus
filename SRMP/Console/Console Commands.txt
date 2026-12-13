@@ -1,27 +1,19 @@
-The following console Commands work in the pop up console 
+SRMP+ optional console
 
-cheat money [amount]
-	Add or Remove the given amount from the curret money score
+Use -srmpConsole in the game launch options. Commands can change saves.
+Use a test ranch when experimenting. Back up your game before making changes.
 
-cheat keys [amount]
-	Add or Remove the given amount of keys from the current amount
+listplayers                       Show players in this session
+console disable SERVER            Hide server logs
+console enable SERVER             Show server logs
+console enable stacktrace         Include stack traces
+console disable stacktrace        Hide stack traces
+tp [player] destination           Move to a player or home
+sleep hours                       Advance the game clock
+cheat money amount                Add currency or subtract a negative amount
+cheat keys count                  Set the number of keys
+cheat allgadgets                  Unlock gadgets and grant crafting materials
+cheat spawn id [count]            Spawn items
 
-cheat allgadgets
-	Unlocks all of the gagets in the game
-	
-cheat spawn [id] ([amount])
-	spawns given item for the given ammount
-
-tp [(optional)TargetPlayer] [DestinationPlayer]
-	Teleports the player in spot 1 to player/destination entered
-	if spot 1 is empty the palayer that entered in the command in infered as the target
-listplayers
-	Prints the list of current players to the console
-
-sleep [Hours]
-	Sleep command followed by the time in in game hours to "sleep"". Fast forwards the game the alotted hours.
-
-console [enable/disable] [logtype]
-	Sets whether a specific log type should be displaying in the console. 
-	All type default to enabled.
-	Log Types: Error, Assert, Warning, Log, Exception
+Log filters accept Error, Assert, Warning, Log, Exception, CLIENT, SERVER,
+PLAYERAMMO and EXCHANGE. Replies to console commands remain visible.

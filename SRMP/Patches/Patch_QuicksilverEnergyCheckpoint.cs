@@ -1,13 +1,9 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using SRMultiplayer.Networking;
 using SRMultiplayer.Packets;
-using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
-using System.Text;
-using System.Threading.Tasks;
-using UnityEngine;
 
 namespace SRMultiplayer.Patches
 {
@@ -19,7 +15,7 @@ namespace SRMultiplayer.Patches
         {
             var codes = new List<CodeInstruction>(instructions);
 
-            codes.InsertRange(codes.Count - 1, new CodeInstruction[] 
+            codes.InsertRange(codes.Count - 1, new CodeInstruction[]
             {
                 new CodeInstruction(OpCodes.Ldarg_0),
                 new CodeInstruction(OpCodes.Call, AccessTools.Method(typeof(QuicksilverEnergyCheckpoint_OnTriggerEnter), "Transpiler_Execute"))

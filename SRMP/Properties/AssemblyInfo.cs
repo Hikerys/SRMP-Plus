@@ -1,21 +1,14 @@
-
 using System.Reflection;
-using System.Runtime.CompilerServices;
-using System.Runtime.InteropServices;
 using System.Resources;
 
-// General Information
-[assembly: AssemblyTitle("SRMP")]
-[assembly: AssemblyDescription("Slime Rancher Multiplayer")]
-[assembly: AssemblyConfiguration("")]
-[assembly: AssemblyCompany("SatyCreations")] 
-[assembly: AssemblyProduct("SRMP")]
-[assembly: AssemblyCopyright("2021 Saty")]
-[assembly: AssemblyTrademark("HELLO MAMA")]
+[assembly: AssemblyTitle("SRMP+")]
+[assembly: AssemblyDescription("SRMP Plus")]
+[assembly: AssemblyCompany("Hikerys")]
+[assembly: AssemblyProduct("SRMP+")]
+[assembly: AssemblyCopyright("2021 Saty | SRMP+ © 2026 Hikerys")]
 [assembly: AssemblyCulture("")]
 
-// Version informationr(
-[assembly: AssemblyVersion("0.0.0.1585")]
-[assembly: AssemblyFileVersion("0.0.0.1585")]
-[assembly: NeutralResourcesLanguageAttribute( "en-US" )]
-
+[assembly: AssemblyInformationalVersion(SRMultiplayer.Globals.DisplayVersion)]
+[assembly: AssemblyVersion(SRMultiplayer.Globals.DisplayVersion + ".0")]
+[assembly: AssemblyFileVersion(SRMultiplayer.Globals.DisplayVersion + ".0")]
+[assembly: NeutralResourcesLanguage("en-US")]

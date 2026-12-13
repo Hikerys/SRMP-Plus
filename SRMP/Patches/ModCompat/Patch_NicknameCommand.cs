@@ -1,7 +1,6 @@
 using Lidgren.Network;
 using SRMultiplayer.Networking;
 using SRMultiplayer.Packets.ModCompat;
-using UnityEngine;
 
 namespace SRMultiplayer.Patches.ModCompat
 {
@@ -11,7 +10,7 @@ namespace SRMultiplayer.Patches.ModCompat
         {
             if (!Globals.IsMultiplayer)
                 return;
-            
+
             var target = SceneContext.Instance.PlayerState.Targeting;
 
             if (target.TryGetComponent<NetworkActor>(out var actor))
@@ -25,7 +24,6 @@ namespace SRMultiplayer.Patches.ModCompat
             }
             else if (target.TryGetComponent<NetworkGordo>(out var gordo))
             {
-                
                 new PacketSetNickname()
                 {
                     type = true,

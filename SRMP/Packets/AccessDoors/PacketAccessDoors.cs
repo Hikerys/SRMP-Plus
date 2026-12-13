@@ -1,10 +1,6 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace SRMultiplayer.Packets
 {
@@ -26,7 +22,7 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(Doors.Count);
-            foreach(var door in Doors)
+            foreach (var door in Doors)
             {
                 om.Write(door.ID);
                 om.Write((byte)door.Model.state);
@@ -39,7 +35,7 @@ namespace SRMultiplayer.Packets
 
             Doors = new List<AccessDoorData>();
             int doorCount = im.ReadInt32();
-            for(int i = 0; i < doorCount; i++)
+            for (int i = 0; i < doorCount; i++)
             {
                 Doors.Add(new AccessDoorData()
                 {

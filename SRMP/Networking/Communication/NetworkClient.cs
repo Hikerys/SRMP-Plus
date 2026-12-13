@@ -1,264 +1,142 @@
-﻿using Lidgren.Network;
-using SRMultiplayer.Packets;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Net;
-using System.Reflection;
-using System.Text;
+using System.IO;
+using Lidgren.Network;
+using SRMultiplayer.Enums;
+using SRMultiplayer.Packets;
+using SRMultiplayer.PlusNet;
 using UnityEngine;
-using UnityEngine.SceneManagement;
 
 namespace SRMultiplayer.Networking
 {
-    public class NetworkClient2 : SRSingleton<NetworkClient2>
+    public sealed class NetworkClient
     {
-        private NetClient m_Client;
+        private readonly RoomLink room;
+        private int host;
+        private float deadline;
+        public static NetworkClient Instance { get; private set; }
+        public NetworkClientStatus Status { get; private set; }
 
-        public enum ConnectionStatus
+        internal NetworkClient(RoomLink room)
         {
-            Disconnected,
-            Connecting,
-            Connected
+            this.room = room;
+            Instance = this;
+            Status = NetworkClientStatus.Connecting;
+            deadline = Time.realtimeSinceStartup + 35;
+            room.Connected += Authenticate;
+            room.Received += Receive;
+            room.Disconnected += (id, reason) => HostLost(reason);
         }
 
-        public struct LocalGame
+        private void Authenticate(int id)
         {
-            public string Name;
-            public string IP;
-            public int Port;
+            host = id;
+            Status = NetworkClientStatus.Authenticating;
+            var message = new NetOutgoingMessage();
+            message.Write((ushort)PacketType.Authentication);
+            message.Write(Globals.Version);
+            message.Write(Globals.Username);
+            message.Write(Globals.UserData.UUID.ToByteArray());
+            var mods = Globals.Mods;
+            message.Write(mods.Count);
+            foreach (var mod in mods) message.Write(mod);
+            room.Send(id, GameProtocol.Finish(message));
         }
 
-        public ConnectionStatus Status;
-        public NetPeerStatistics Statistics { get { return m_Client.Statistics; } }
-        public int Port { get { return m_Client.Port; } }
-        public List<LocalGame> LocalGames = new List<LocalGame>();
-
-        private void Start()
+        public void SendPacket(IPacket packet, NetDeliveryMethod delivery = NetDeliveryMethod.ReliableOrdered)
         {
-            NetPeerConfiguration config = new NetPeerConfiguration("srmp");
-            config.EnableMessageType(NetIncomingMessageType.NatIntroductionSuccess);
-            config.EnableMessageType(NetIncomingMessageType.DiscoveryResponse);
-
-            m_Client = new NetClient(config);
-            m_Client.Start();
+            if (Status == NetworkClientStatus.Connected)
+                room.Send(host, GameProtocol.Serialize(packet), GameProtocol.Reliable(packet, delivery));
         }
 
-        public void SendDiscoverMessage()
+        private void Receive(int id, byte[] data)
         {
-            LocalGames.Clear();
-            m_Client.DiscoverLocalPeers(6996);
-        }
-
-        public void Connect(string ip, int port, string username)
-        {
-            Status = ConnectionStatus.Connecting;
-
-            NetOutgoingMessage hail = CreateMessage();
-            hail.Write(Globals.Version);
-            hail.Write(Globals.UserData.UUID.ToByteArray());
-            hail.Write(username);
-            hail.Write(Globals.Mods.Count);
-            foreach (var mod in Globals.Mods)
+            if (id != host || Status == NetworkClientStatus.Disconnected) return;
+            try
             {
-                hail.Write(mod);
-            }
-            var dlcs = SRSingleton<GameContext>.Instance.DLCDirector.Installed;
-            hail.Write(dlcs.Count());
-            foreach (var dlc in dlcs)
-            {
-                hail.Write((byte)dlc);
-            }
-            m_Client.Connect(ip, port, hail);
-        }
-
-        public void Connect(IPEndPoint ip, string username)
-        {
-            SRMP.Log("Connect " + ip.ToString());
-            if (Status != ConnectionStatus.Disconnected)
-            {
-                SRMP.Log("Already connecting... abort");
-                return;
-            }
-
-            NetOutgoingMessage hail = CreateMessage();
-            hail.Write(Globals.Version);
-            hail.Write(Globals.UserData.UUID.ToByteArray());
-            hail.Write(username);
-            hail.Write(Globals.Mods.Count);
-            foreach (var mod in Globals.Mods)
-            {
-                hail.Write(mod);
-            }
-            var dlcs = SRSingleton<GameContext>.Instance.DLCDirector.Installed;
-            hail.Write(dlcs.Count());
-            foreach(var dlc in dlcs)
-            {
-                hail.Write((byte)dlc);
-            }
-            m_Client.Connect(ip, hail);
-        }
-
-        private void Update()
-        {
-            NetIncomingMessage im;
-            while ((im = m_Client?.ReadMessage()) != null)
-            {
-                switch (im.MessageType)
+                var message = GameProtocol.Read(data, out var type);
+                if (type == PacketType.Authentication)
                 {
-                    case NetIncomingMessageType.DebugMessage:
-                    case NetIncomingMessageType.ErrorMessage:
-                    case NetIncomingMessageType.WarningMessage:
-                    case NetIncomingMessageType.VerboseDebugMessage:
-                        {
-                            string text = im.ReadString();
-                            SRMP.Log("[NetworkClient] " + text);
-                        }
-                        break;
-                    case NetIncomingMessageType.NatIntroductionSuccess:
-                        {
-                            string token = im.ReadString();
-                            SRMP.Log("[NetworkClient] Nat introduction success to " + im.SenderEndPoint + " token is: " + token);
-
-                            MultiplayerUI.Instance.ConnectResponse(MultiplayerUI.ConnectError.None);
-
-                            Connect(im.SenderEndPoint, Globals.Username);
-                        }
-                        break;
-                    case NetIncomingMessageType.DiscoveryResponse:
-                        {
-                            var game = new LocalGame()
-                            {
-                                Name = im.ReadString(),
-                                Port = im.ReadInt32(),
-                                IP = im.SenderEndPoint.Address.ToString()
-                            };
-                            LocalGames.Add(game);
-                            Console.WriteLine("Found server at " + im.SenderEndPoint + " name: " + game.Name);
-                        }
-                        break;
-                    case NetIncomingMessageType.StatusChanged:
-                        {
-                            NetConnectionStatus status = (NetConnectionStatus)im.ReadByte();
-                            string reason = im.ReadString();
-                            SRMP.Log("[NetworkClient] " + NetUtility.ToHexString(im.SenderConnection.RemoteUniqueIdentifier) + " " + status + ": " + reason);
-
-                            if (status == NetConnectionStatus.Connected)
-                            {
-                                Status = ConnectionStatus.Connected;
-                                NetIncomingMessage hail = im.SenderConnection.RemoteHailMessage;
-                                Globals.LocalID = hail.ReadByte();
-
-                                int playerCount = hail.ReadInt32();
-                                for (int i = 0; i < playerCount; i++)
-                                {
-                                    byte id = hail.ReadByte();
-                                    string username = hail.ReadString();
-                                    bool hasloaded = hail.ReadBoolean();
-
-                                    var playerObject = new GameObject($"{username} ({id})");
-                                    var player = playerObject.AddComponent<NetworkPlayer>();
-                                    DontDestroyOnLoad(playerObject);
-
-                                    player.ID = id;
-                                    player.Username = username;
-                                    player.HasLoaded = hasloaded;
-                                    Globals.Players.Add(id, player);
-
-                                    if (id == Globals.LocalID)
-                                    {
-                                        Globals.LocalPlayer = player;
-                                    }
-                                }
-                                Globals.PartyID = new Guid(hail.ReadBytes(16));
-                                var gameMode = (PlayerState.GameMode)hail.ReadByte();
-                                Globals.CurrentGameName = hail.ReadString();
-
-                                SRSingleton<GameContext>.Instance.AutoSaveDirector.LoadNewGame("SRMultiplayerGame", Identifiable.Id.GOLD_SLIME, gameMode, () =>
-                                {
-                                    Disconnect("Error loading save");
-
-                                    SceneManager.LoadScene(2);
-                                });
-                            }
-                            else if (status == NetConnectionStatus.Disconnected)
-                            {
-                                if (reason != "goodbye")
-                                {
-                                    if(reason.Equals("kicked"))
-                                    {
-                                        MultiplayerUI.Instance.ConnectResponse(MultiplayerUI.ConnectError.Kicked);
-                                    }
-                                    else
-                                    {
-                                        MultiplayerUI.Instance.ConnectResponse(MultiplayerUI.ConnectError.Message, reason);
-                                    }
-                                }
-                                Status = ConnectionStatus.Disconnected;
-                                if (SceneManager.GetActiveScene().buildIndex == 3)
-                                {
-                                    SceneManager.LoadScene(2);
-                                }
-                            }
-                        }
-                        break;
-                    case NetIncomingMessageType.Data:
-                        {
-                            PacketType type = (PacketType)im.ReadUInt16();
-
-                            Globals.HandlePacket = true;
-                            try
-                            {
-                                NetworkHandlerClient.HandlePacket(type, im);
-                            }
-                            catch (Exception ex)
-                            {
-                                SRMP.Log($"[NetworkClient] Could not handle packet {type}\n{ex}");
-                            }
-                            Globals.HandlePacket = false;
-                        }
-                        break;
-                    default:
-                        SRMP.Log("[NetworkClient] Unhandled type: " + im.MessageType + " " + im.LengthBytes + " bytes " + im.DeliveryMethod + "|" + im.SequenceChannel);
-                        break;
+                    if (Status == NetworkClientStatus.Authenticating) LoadRoster(message);
+                    return;
                 }
-                m_Client.Recycle(im);
+                if (type == PacketType.KickPlayer || Status == NetworkClientStatus.Connected &&
+                    (Globals.GameLoaded || type == PacketType.PlayerJoined || type == PacketType.PlayerLeft ||
+                    type == PacketType.PlayerLoaded || type == PacketType.PlayerChat))
+                    NetworkHandlerClient.HandlePacket(type, message);
+            }
+            catch (Exception e)
+            {
+                SRMP.Log("Client receive: " + e);
+                if (!Globals.ClientLoaded) HostLost("Ошибка синхронизации мира. Проверьте версии игры и модов.");
             }
         }
 
-        public void Disconnect(string message = "goodbye")
+        private void LoadRoster(NetIncomingMessage message)
         {
-            Status = ConnectionStatus.Disconnected;
-            m_Client?.Disconnect(message);
+            var local = message.ReadByte();
+            int count = message.ReadInt32();
+            if (count < 2 || count > RoomLink.MaxGuests + 1 || local < 2)
+                throw new InvalidDataException("Invalid player count or local ID.");
+            var names = new Dictionary<byte, string>();
+            var loaded = new HashSet<byte>();
+            for (int i = 0; i < count; i++)
+            {
+                byte id = message.ReadByte();
+                string name = message.ReadString();
+                if (id == 0 || !MultiplayerSession.ValidName(name)) throw new InvalidDataException("Invalid roster.");
+                names.Add(id, name);
+                if (message.ReadBoolean()) loaded.Add(id);
+            }
+            var party = new Guid(message.ReadBytes(16));
+            var mode = (PlayerState.GameMode)message.ReadByte();
+            var world = message.ReadString();
+            if (!names.ContainsKey(1) || !names.ContainsKey(local) || names[local] != Globals.Username ||
+                !PlayerSaveFile.IsWorldFileName(world) || !Enum.IsDefined(typeof(PlayerState.GameMode), mode))
+                throw new InvalidDataException("Invalid world.");
+            Globals.LocalID = local;
+            Globals.PartyID = party;
+            Globals.CurrentGameName = world;
+            Status = NetworkClientStatus.Connected;
+            deadline = Time.realtimeSinceStartup + 120;
+            foreach (var entry in names)
+            {
+                var obj = new GameObject($"{entry.Value} ({entry.Key})");
+                UnityEngine.Object.DontDestroyOnLoad(obj);
+                var player = obj.AddComponent<NetworkPlayer>();
+                player.ID = entry.Key;
+                player.Username = entry.Value;
+                player.HasLoaded = loaded.Contains(entry.Key);
+                player.State = NetworkPlayerState.Connected;
+                Globals.Players.Add(entry.Key, player);
+                if (entry.Key == local) Globals.LocalPlayer = player;
+            }
+            SRMP.Log("Authenticated. Loading shared world.");
+            SRSingleton<GameContext>.Instance.AutoSaveDirector.LoadNewGame(
+                "SRMultiplayerGame", Identifiable.Id.GOLD_SLIME, mode,
+                () => { if (Instance == this) HostLost("Не удалось загрузить мир."); });
         }
 
-        public void Send(Packet packet, NetDeliveryMethod method, int sequence)
+        internal void Shutdown()
         {
-            if (m_Client == null || m_Client.ConnectionStatus != NetConnectionStatus.Connected) return;
-
-            var om = CreateMessage();
-            packet.Serialize(om);
-
-            m_Client?.SendMessage(om, method, sequence);
+            Status = NetworkClientStatus.Disconnected;
+            if (Instance == this) Instance = null;
+            Globals.ClientLoaded = false;
         }
 
-        public void Send(NetOutgoingMessage om, NetDeliveryMethod method, int sequence)
+        internal void CheckTimeout()
         {
-            if (m_Client == null || m_Client.ConnectionStatus != NetConnectionStatus.Connected) return;
-
-            m_Client?.SendMessage(om, method, sequence);
+            if (!Globals.ClientLoaded && Time.realtimeSinceStartup >= deadline)
+                HostLost("Хост не отвечает. Проверьте приглашение и сеть.");
         }
 
-        public void SendUnconnected(NetOutgoingMessage om, IPEndPoint endPoint)
+        internal void HostLost(string message)
         {
-            if (m_Client == null) return;
-
-            m_Client?.SendUnconnectedMessage(om, endPoint);
-        }
-
-        public NetOutgoingMessage CreateMessage()
-        {
-            return m_Client?.CreateMessage();
+            if (Instance != this) return;
+            var menu = MultiplayerUI.Instance;
+            if (menu != null && menu.kickData == null)
+                menu.kickData = new PacketKickClient { reason = PacketKickClient.Reason.Custom, data = message };
+            MultiplayerSession.Instance.CloseSession(returnToMenu: true);
         }
     }
 }

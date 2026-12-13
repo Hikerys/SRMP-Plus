@@ -1,8 +1,4 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System;
 using UnityEngine;
 
 namespace SRMultiplayer
@@ -28,14 +24,14 @@ namespace SRMultiplayer
     ///     c^2 + c^2 + 0 + 0 = 1
     ///     </code>
     /// </para>
-    /// 
+    ///
     /// <para>
     ///     Sign of largest value doesn't matter
     ///     <code>
     ///     Q * vec3 == (-Q) * vec3
     ///     </code>
     /// </para>
-    /// 
+    ///
     /// <list type="bullet">
     /// <listheader><description>
     ///     RotationPrecision <br/>
@@ -43,7 +39,7 @@ namespace SRMultiplayer
     ///     2/sqrt(2) / (2^bitCount - 1)
     ///     </code>
     /// </description></listheader>
-    /// 
+    ///
     /// <item><description>
     ///     rotation precision +-0.00138 in range [-1,+1]
     ///     <code>
@@ -78,7 +74,7 @@ namespace SRMultiplayer
 
             int largestIndex = FindLargestIndex(value);
             Vector3 small = GetSmallerDimensions(largestIndex, value);
-            // largest needs to be positive to be calculated by reader 
+            // largest needs to be positive to be calculated by reader
             // if largest is negative flip sign of others because Q = -Q
             if (value[largestIndex] < 0)
             {
@@ -136,7 +132,6 @@ namespace SRMultiplayer
             }
         }
 
-
         /// <summary>
         /// Used to read a Compressed Quaternion from 4 bytes
         /// <para>Quaternion is normalized</para>
@@ -146,7 +141,6 @@ namespace SRMultiplayer
             // 10 bits
             const uint mask = 0b11_1111_1111;
             Quaternion result;
-
 
             uint a = packed & mask;
             uint b = (packed >> 10) & mask;
@@ -181,10 +175,8 @@ namespace SRMultiplayer
                     return new Quaternion(a, b, c, largest).normalized;
                 default:
                     throw new IndexOutOfRangeException("Invalid Quaternion index!");
-
             }
         }
-
 
         /// <summary>
         /// Scales float from minFloat->maxFloat to minUint->maxUint
@@ -214,7 +206,7 @@ namespace SRMultiplayer
         }
 
         /// <summary>
-        /// Scales uint from minUint->maxUint to minFloat->maxFloat 
+        /// Scales uint from minUint->maxUint to minFloat->maxFloat
         /// </summary>
         /// <param name="value"></param>
         /// <param name="minFloat"></param>

@@ -1,39 +1,37 @@
-﻿using SRMultiplayer.Networking;
-using SRMultiplayer.Packets;
+using SRMultiplayer.Networking;
 using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using Epic.OnlineServices;
 using SRMultiplayer.Enums;
-using SRMultiplayer.EpicSDK;
 using UnityEngine;
 
 namespace SRMultiplayer
 {
     public static class Globals
     {
+        public const string DisplayVersion = "26.12.9";
+        public static readonly int Version = EncodeVersion(DisplayVersion);
 
-        //setup global objects for refrence usage
-        public static int Version;
+        // Reserve 16 bits for the monthly counter following the year and month.
+        internal static int EncodeVersion(string value)
+        {
+            var parts = System.Version.Parse(value);
+            return ((parts.Major * 100 + parts.Minor) << 16) | parts.Build;
+        }
+
+        internal static string FormatVersion(int value)
+        {
+            if (value == 30000) return "legacy";
+            int period = value >> 16;
+            return $"{period / 100:D2}.{period % 100}.{value & 65535}";
+        }
+
         public static UserData UserData;
         public static GameObject BeatrixModel;
         public static RuntimeAnimatorController BeatrixController;
         public static Dictionary<byte, NetworkPlayer> Players = new Dictionary<byte, NetworkPlayer>();
         public static string Username;
 
-        public static string ServerCode
-        {
-            get
-            {
-                var lobby = EpicApplication.Instance.Lobby;
-                if (lobby == null)
-                    return "";
-                return lobby.LobbyId;
-            }
-        }
-        
+        public static string ServerCode => MultiplayerSession.Instance?.ServerCode ?? string.Empty;
         public static byte LocalID;
         public static NetworkPlayer LocalPlayer;
         public static bool HandlePacket;
@@ -43,7 +41,6 @@ namespace SRMultiplayer
         public static bool IsMultiplayer { get { return IsClient || IsServer; } }
         public static bool GameLoaded;
         public static bool ClientLoaded;
-        public static bool DisableAchievements;
         public static string CurrentGameName;
         public static PauseState PauseState;
         public static Dictionary<string, SECTR_AudioCue> Audios = new Dictionary<string, SECTR_AudioCue>();
@@ -65,14 +62,8 @@ namespace SRMultiplayer
         public static Dictionary<int, NetworkNutcracker> Nutcrackers = new Dictionary<int, NetworkNutcracker>();
         public static Dictionary<int, NetworkRaceTrigger> RaceTriggers = new Dictionary<int, NetworkRaceTrigger>();
         public static List<string> LemonTrees = new List<string>();
-        public static Dictionary<PacketType, long> PacketSize = new Dictionary<PacketType, long>();
-        public static Dictionary<ProductUserId, byte> EpicToPlayer = new Dictionary<ProductUserId, byte>();
-        public static Dictionary<byte, ProductUserId> PlayerToEpic = new Dictionary<byte, ProductUserId>();
 
-        /// <summary>
-        /// get list of current installed mods
-        /// Excluding supporting files
-        /// </summary>
+        /// <summary>Lists active mods, excluding support libraries and ignored assemblies.</summary>
         public static List<string> Mods
         {
             get
@@ -88,12 +79,12 @@ namespace SRMultiplayer
                         !assembly.GetName().Name.Contains("Logger") && !assembly.GetName().Name.Contains("Mono.") && !assembly.GetName().Name.Contains("Harmony") &&
                         !assembly.GetName().Name.Equals("SRML") && !assembly.GetName().Name.Equals("SRML.Editor") && !assembly.GetName().Name.Equals("Newtonsoft.Json") &&
                         !assembly.GetName().Name.Equals("INIFileParser") && !assembly.GetName().Name.Equals("SRMultiplayer") && !assembly.GetName().Name.Contains("Microsoft.") &&
-                        !assembly.GetName().Name.Equals("SRMP") && !assembly.GetName().Name.Equals("XGamingRuntime") && !assembly.GetName().Name.Contains("MonoMod")  &&
-                        
+                        !assembly.GetName().Name.Equals("SRMP") && !assembly.GetName().Name.Equals("XGamingRuntime") && !assembly.GetName().Name.Contains("MonoMod") &&
+
                         // Unity Explorer (Debugging)
-                        !assembly.GetName().Name.Equals("UniverseLib.Mono") && !assembly.GetName().Name.Contains("eval-")  && !assembly.GetName().Name.Equals("Tomlet") &&
+                        !assembly.GetName().Name.Equals("UniverseLib.Mono") && !assembly.GetName().Name.Contains("eval-") && !assembly.GetName().Name.Equals("Tomlet") &&
                         !assembly.GetName().Name.Equals("mcs")
-                        
+
                         // Ignored Mods
                         && !UserData.IgnoredMods.Contains(assembly.GetName().Name))
                     {

@@ -1,8 +1,5 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 using SRMultiplayer.Packets;
 using UnityEngine;
 using SRMultiplayer.Networking;
@@ -34,7 +31,7 @@ namespace SRMultiplayer.Patches
             {
                 var networkActor = __instance.GetComponent<NetworkActor>();
                 var gingerNode = joint.gameObject.GetInParent<GingerPatchNode>();
-                if(networkActor != null)
+                if (networkActor != null)
                 {
                     if (gingerNode != null)
                     {
@@ -116,7 +113,6 @@ namespace SRMultiplayer.Patches
         {
             if (!Globals.IsMultiplayer || Globals.HandlePacket) return;
 
-
             var netSpawnResource = __instance.gameObject.GetInParent<NetworkActor>();
             if (netSpawnResource != null && netSpawnResource.IsLocal)
             {
@@ -137,7 +133,6 @@ namespace SRMultiplayer.Patches
         static void Postfix(ResourceCycle __instance)
         {
             if (!Globals.IsMultiplayer || Globals.HandlePacket) return;
-
 
             var netSpawnResource = __instance.gameObject.GetInParent<NetworkActor>();
             if (netSpawnResource != null)
@@ -160,7 +155,6 @@ namespace SRMultiplayer.Patches
         static void Postfix(ResourceCycle __instance)
         {
             if (!Globals.IsMultiplayer || Globals.HandlePacket) return;
-
 
             var netSpawnResource = __instance.gameObject.GetInParent<NetworkActor>();
             if (netSpawnResource != null && netSpawnResource.IsLocal)

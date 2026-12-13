@@ -1,9 +1,5 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using SRMultiplayer.Networking;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
 
 namespace SRMultiplayer.Patches
 {
@@ -16,7 +12,7 @@ namespace SRMultiplayer.Patches
             if (!Globals.IsMultiplayer) return true;
 
             var spawner = __instance.gameObject.GetComponent<NetworkDirectedActorSpawner>();
-            if(spawner != null && spawner.IsLocal)
+            if (spawner != null && spawner.IsLocal)
             {
                 return true;
             }

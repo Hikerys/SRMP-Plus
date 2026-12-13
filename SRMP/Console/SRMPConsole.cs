@@ -1,12 +1,8 @@
-﻿using JetBrains.Annotations;
 using MonomiPark.SlimeRancher.Regions;
 using SRMultiplayer.Networking;
 using SRMultiplayer.Packets;
 using System;
-using System.Collections.Generic;
-using System.IO;
 using System.Linq;
-using System.Net.Sockets;
 using UnityEngine;
 
 namespace SRMultiplayer
@@ -18,7 +14,6 @@ namespace SRMultiplayer
         PLAYERAMMO,
         EXCHANGE
     }
-
 
     public class SRMPConsole : MonoBehaviour
     {
@@ -33,123 +28,41 @@ namespace SRMultiplayer
             DontDestroyOnLoad(gameObject);
 
             console.Initialize();
-            console.SetTitle("Slime Rancher");
+            console.SetTitle("SRMP+ " + Globals.DisplayVersion);
 
             input.OnInputText += OnInputText;
 
             Application.logMessageReceived += Application_logMessageReceived;
 
-            SRMP.Log("Console Started");
+            SRMP.Log(Loc.T("Консоль запущена"));
         }
 
-        //used to prevent duplicate messages displaying and list what number duplicate it is 
-        string LastMessage = "";
-        int duplicateCount = 0;
+        private readonly ConsoleFilter filter = new ConsoleFilter();
+        private bool displayTrace;
 
-        //types of console types that can be enabled/disabled
-        //server automatically starts with all active
-        List<LogType> blockMessages = new List<LogType>(); //keeps a list of message types that have been disabled
-        List<LogItems> blockLogs = new List<LogItems>(); //keeps a list of log message types that have been disabled
-        bool DisplayTrace = false;
         private void Application_logMessageReceived(string condition, string stackTrace, LogType type)
         {
-            // We're half way through typing something, so clear this line ..
-            if (Console.CursorLeft != 0)
-                input.ClearLine();
+            string message = displayTrace && !string.IsNullOrEmpty(stackTrace)
+                ? condition + Environment.NewLine + stackTrace : condition;
+            if (!filter.Accept(type.ToString(), message, out int duplicates)) return;
 
-            //construct message
-            string message = condition;
-            if (!string.IsNullOrEmpty(stackTrace) && DisplayTrace)
+            if (Console.CursorLeft != 0) input.ClearLine();
+            if (duplicates > 0)
             {
-                //add stack strace if included
-                message += Environment.NewLine + stackTrace;
+                Console.ForegroundColor = ConsoleColor.Gray;
+                Console.WriteLine(Loc.T("Повторений сообщения: ") + duplicates);
             }
 
-            if (message == LastMessage)
-            {
-                //do not process duplicate marks if the last item was not written
-                if (duplicateCount > 0) duplicateCount++;
-            }
-            else
-            {
-                //add write line for duplicate notices if necessary
-                if (duplicateCount > 0)
-                {
-                    Console.ForegroundColor = ConsoleColor.Gray;
-                    Console.WriteLine("Output Duplicated: " + duplicateCount);
-                }
-
-                //format color for message 
-                if (type == LogType.Warning)
-                    Console.ForegroundColor = ConsoleColor.Yellow;
-                else if (type == LogType.Error)
-                    Console.ForegroundColor = ConsoleColor.Red;
-                else
-                    Console.ForegroundColor = ConsoleColor.White;
-
-                // mark new message
-                LastMessage = message;
-
-                bool displayLog = true;
-
-                //if log type is blocked turn off display
-                if (blockMessages.Contains(type)) displayLog = false;
-
-                //check data for specific inner types 
-                string data = condition;
-
-                //remove the srmp tag and the time to check inner tags 
-                if (type == LogType.Log && data.StartsWith("[SRMP]"))
-                {
-                    data = data.Substring(17);
-
-                    //if is still able to display make sure the log message blocker isnt blocking it
-                    if (displayLog)
-                    {
-                        //try to pase the log message
-                        if (Enum.TryParse(data.Split("]"[0])[0].Substring(1), true, out LogItems logMessage))
-                        {
-                            if (blockLogs.Contains(logMessage)) displayLog = false;
-                        }
-                    }
-                }
-
-
-                //always allow console reply to display
-                if (data.StartsWith("[Console]")) displayLog = true;
-
-                //only write the message type if its not blocked             
-                if (displayLog)
-                {
-                    //write the new line if not blocked                  
-                    duplicateCount = 0;
-                    Console.WriteLine(message);
-                }
-                else
-                {
-                    //for testing log disabled display
-                    //Console.ForegroundColor = ConsoleColor.Magenta;
-                    Console.WriteLine(type.ToString() + " Dismissed");
-
-                    //mark dupilcate count to -1
-                    //prevent duplicate count for supressed messages from displaying
-                    duplicateCount = -1;
-                }
-            }
-
-
-
-            // If we were typing something re-add it.
+            Console.ForegroundColor = type == LogType.Warning ? ConsoleColor.Yellow :
+                type == LogType.Error || type == LogType.Exception ? ConsoleColor.Red : ConsoleColor.White;
+            Console.WriteLine(message);
             input.RedrawInputLine();
         }
 
-        //create a log call that marks all console sent replys
         void ConsoleLog(string message)
         {
             SRMP.Log(message, "Console");
         }
-
-
 
         //
         // Text has been entered into the console
@@ -157,11 +70,18 @@ namespace SRMultiplayer
         //
         void OnInputText(string obj)
         {
-            var args = obj.Split(' ');
-            var cmd = args.FirstOrDefault();
+            var args = obj.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries);
+            if (args.Length == 0) return;
+            var cmd = args[0].ToLowerInvariant();
             args = args.Skip(1).ToArray();
 
-            switch (cmd.ToLower())
+            if (!Globals.GameLoaded && cmd != "console" && cmd != "listplayers")
+            {
+                ConsoleLog(Loc.T("Сначала загрузите ферму."));
+                return;
+            }
+
+            switch (cmd)
             {
                 case "cheat":
                     {
@@ -169,27 +89,23 @@ namespace SRMultiplayer
                         {
                             if (args[0].Equals("money"))
                             {
-                                if (args.Length != 2 || !int.TryParse(args[1], out int money))
+                                if (args.Length != 2 || !int.TryParse(args[1], out int money) || money == int.MinValue)
                                 {
-                                    ConsoleLog("Usage: cheat money <amount>");
+                                    ConsoleLog(Loc.T("Команда cheat money <количество>"));
                                 }
                                 else
                                 {
                                     if (money > 0)
                                         SRSingleton<SceneContext>.Instance.PlayerState.AddCurrency(money);
                                     else
-                                        SRSingleton<SceneContext>.Instance.PlayerState.SpendCurrency(money);
+                                        SRSingleton<SceneContext>.Instance.PlayerState.SpendCurrency(-money);
                                 }
-                            }
-                            else if (args[0].Equals("enable"))
-                            {
-                                //TestUI.Instance.cheat = !TestUI.Instance.cheat;
                             }
                             else if (args[0].Equals("keys"))
                             {
                                 if (args.Length != 2 || !int.TryParse(args[1], out int value))
                                 {
-                                    ConsoleLog("Usage: cheat keys <amount>");
+                                    ConsoleLog(Loc.T("Команда cheat keys <количество>"));
                                 }
                                 else
                                 {
@@ -220,13 +136,13 @@ namespace SRMultiplayer
                                         }
                                         else
                                         {
-                                            ConsoleLog(id + " can not be spawned");
+                                            ConsoleLog(id + Loc.T(" создать не удалось"));
                                         }
                                     }
                                     else
                                     {
                                         var data = Enum.GetNames(typeof(Identifiable.Id)).Where(n => n.ToLower().Contains(args[1].ToLower()));
-                                        SRMP.Log(args[1] + " not found. " + (data.Count() > 0 ? " Did you mean one of these?" : ""));
+                                        SRMP.Log(args[1] + Loc.T(" не найдено. ") + (data.Count() > 0 ? Loc.T(" Возможно, вы имели в виду один из этих вариантов?") : ""));
                                         foreach (var name in data)
                                         {
                                             ConsoleLog(name);
@@ -247,13 +163,13 @@ namespace SRMultiplayer
                                         }
                                         else
                                         {
-                                            SRMP.Log(id + " can not be spawned");
+                                            SRMP.Log(id + Loc.T(" создать не удалось"));
                                         }
                                     }
                                     else
                                     {
                                         var data = Enum.GetNames(typeof(Identifiable.Id)).Where(n => n.ToLower().Contains(args[1].ToLower()));
-                                        ConsoleLog(args[1] + " not found. " + (data.Count() > 0 ? " Did you mean one of these?" : ""));
+                                        ConsoleLog(args[1] + Loc.T(" не найдено. ") + (data.Count() > 0 ? Loc.T(" Возможно, вы имели в виду один из этих вариантов?") : ""));
                                         foreach (var name in data)
                                         {
                                             ConsoleLog(name);
@@ -262,16 +178,16 @@ namespace SRMultiplayer
                                 }
                                 else
                                 {
-                                    ConsoleLog("Usage: cheat spawn <id> (<amount>)");
+                                    ConsoleLog(Loc.T("Команда cheat spawn <ID> (<количество>)"));
                                 }
                             }
                         }
                         else
                         {
-                            ConsoleLog("Available sub commands:");
-                            ConsoleLog("cheat money <amount>");
-                            ConsoleLog("cheat keys <amount>");
-                            ConsoleLog("cheat spawn <id> (<amount>)");
+                            ConsoleLog(Loc.T("Доступные команды"));
+                            ConsoleLog(Loc.T("cheat money <количество>"));
+                            ConsoleLog(Loc.T("cheat keys <количество>"));
+                            ConsoleLog(Loc.T("cheat spawn <ID> (<количество>)"));
                             ConsoleLog("cheat allgadgets");
                         }
                     }
@@ -280,19 +196,19 @@ namespace SRMultiplayer
                     {
                         if (args.Length < 1 || args.Length > 2)
                         {
-                            ConsoleLog("Usage: tp <(optional)target:username> <destination>");
+                            ConsoleLog(Loc.T("Команда tp [имя игрока] <назначение>"));
                             return;
                         }
 
-                        //mark target and destination seperately
+                        // mark target and destination seperately
                         string target = args.Length == 2 ? args[0] : "";
                         string destination = args.Length == 2 ? args[1] : args[0];
 
-                        //mark target transform location
+                        // mark target transform location
                         PacketPlayerPosition packet = null;
                         string destSummary = "";
 
-                        //first check distination
+                        // first check distination
                         switch (destination.ToLower())
                         {
                             case "home":
@@ -305,14 +221,14 @@ namespace SRMultiplayer
                                     RegionSet = (byte)home.GetRegionSetId()
                                 };
 
-                                destSummary = "Home";
+                                destSummary = Loc.T("Дом");
                                 break;
                             default: //check for a player name
                                 var play = Globals.Players.Values.FirstOrDefault(p => p.Username.Equals(destination, StringComparison.CurrentCultureIgnoreCase));
 
                                 if (play == null)
                                 {
-                                    ConsoleLog("Destination not found");
+                                    ConsoleLog(Loc.T("Место назначения не найдено"));
                                     return;
                                 }
                                 packet = new PacketPlayerPosition()
@@ -325,10 +241,9 @@ namespace SRMultiplayer
                                 break;
                         }
 
-
                         if (packet != null)
                         {
-                            //set as not load destination
+                            // set as not load destination
                             packet.OnLoad = false;
 
                             NetworkPlayer targetPlayer = null;
@@ -340,18 +255,18 @@ namespace SRMultiplayer
                             {
                                 targetPlayer = Globals.LocalPlayer;
                             }
-                            //check if target is local user
+                            // check if target is local user
                             if (targetPlayer == null)
                             {
-                                ConsoleLog("Target Player not found");
+                                ConsoleLog(Loc.T("Игрок не найден"));
                                 return;
                             }
 
-                            ConsoleLog("Teleporting " + targetPlayer.Username + " to " + destSummary);
+                            ConsoleLog(string.Format(Loc.T("Перемещение игрока {0} в {1}"), targetPlayer.Username, destSummary));
 
                             if (!targetPlayer.IsLocal)
                             {
-                                //if a target is located and is not the local player send the teleport command
+                                // if a target is located and is not the local player send the teleport command
                                 packet.ID = targetPlayer.ID;
                                 packet.WeaponY = targetPlayer.GetWeaponLocation();
                                 packet.Send();
@@ -359,26 +274,24 @@ namespace SRMultiplayer
                             }
                             else
                             {
-                                //if we have have made it here the tp in question is for the instances player 
-                                //so move that player
+                                // if we have have made it here the tp in question is for the instances player
+                                // so move that player
                                 SRSingleton<SceneContext>.Instance.player.transform.position = packet.Position;
                                 SRSingleton<SceneContext>.Instance.player.transform.eulerAngles = new Vector3(0, packet.Rotation, 0);
                                 SRSingleton<SceneContext>.Instance.PlayerState.model.SetCurrRegionSet((RegionRegistry.RegionSetId)packet.RegionSet);
                                 // play the teleport animation
                                 SRSingleton<Overlay>.Instance.PlayTeleport();
                             }
-
                         }
                         else
                         {
-                            ConsoleLog("Destination not found");
+                            ConsoleLog(Loc.T("Место назначения не найдено"));
                         }
-
                     }
                     break;
                 case "listplayers":
                     {
-                        ConsoleLog("Players:");
+                        ConsoleLog(Loc.T("Игроки"));
                         foreach (var player in Globals.Players.Values)
                         {
                             SRMP.Log(player.Username);
@@ -387,95 +300,57 @@ namespace SRMultiplayer
                     break;
                 case "sleep":
                     {
-                        if (args.Length == 1)
+                        if (args.Length == 1 && float.TryParse(args[0], out float hours) && hours > 0 && !float.IsInfinity(hours))
                         {
-                            SRSingleton<SceneContext>.Instance.TimeDirector.FastForwardTo(SRSingleton<SceneContext>.Instance.TimeDirector.HoursFromNow(float.Parse(args[0])));
-                            ConsoleLog("Sleeoing for " + args[0] + " hours");
+                            SRSingleton<SceneContext>.Instance.TimeDirector.FastForwardTo(SRSingleton<SceneContext>.Instance.TimeDirector.HoursFromNow(hours));
+                            ConsoleLog(string.Format(Loc.T("Продолжительность сна в часах — {0}"), args[0]));
                         }
                         else
                         {
-                            ConsoleLog("Usage: sleep <hours>");
+                            ConsoleLog(Loc.T("Команда sleep <часы>"));
                         }
                     }
                     break;
-                case "console": //add toggle option for turning on and off logging types
-
-                    if (args.Length > 1 && (args[0] == "enable" || args[0] == "disable"))
+                case "console":
+                    if (args.Length != 2 || (args[0] != "enable" && args[0] != "disable"))
                     {
-                        bool enable = args[0] == "enable";
-                        //double check type
-                        if (Enum.TryParse(args[1], true, out LogType logType)) //check for main log type
-                        {
-                            if (enable)
-                            {
-                                if (!blockMessages.Contains(logType)) blockMessages.Remove(logType);
-                                ConsoleLog(logType.ToString() + " Messages Enabled");
-                            }
-                            else
-                            {
-                                if (blockMessages.Contains(logType)) blockMessages.Add(logType);
-                                ConsoleLog("[Console] " + logType.ToString() + " Messages Disabled");
-                            }
-                        }
-                        else if (Enum.TryParse(args[1], true, out LogItems logMessage)) //check for log message item types
-                        {
-                            if (enable)
-                            {
-                                if (!blockLogs.Contains(logMessage)) blockLogs.Remove(logMessage);
-                                ConsoleLog(logMessage.ToString() + " Log Messages Enabled");
-                            }
-                            else
-                            {
-                                if (blockLogs.Contains(logMessage)) blockLogs.Add(logMessage);
-                                ConsoleLog(logMessage.ToString() + " Log Messages Disabled");
-                            }
-                        }
-                        else if (args[1].Equals("stacktrace", StringComparison.InvariantCultureIgnoreCase) || args[1].Equals("stack_trace", StringComparison.InvariantCultureIgnoreCase))
-                        {
-                            if (enable)
-                            {
-                                DisplayTrace = true;
-                                ConsoleLog("Stack Trace Information Enabled");
-                            }
-                            else
-                            {
-                                DisplayTrace = false;
-                                ConsoleLog("Stack Trace Information Disabled");
-                            }
-                        }
-                        else
-                        {
-                            ConsoleLog("Invalid Feed back Type");
-                            ConsoleLog("Valid Types: ");
-                            ConsoleLog(string.Join(", ", Enum.GetValues(typeof(LogType))));
-                            ConsoleLog(string.Join(", ", Enum.GetValues(typeof(LogItems))));
-                        }
+                        ConsoleLog(Loc.T("Команда console <enable/disable> <тип сообщений>"));
+                        break;
+                    }
+                    bool enable = args[0] == "enable";
+                    if (Enum.TryParse(args[1], true, out LogType type) && Enum.IsDefined(typeof(LogType), type))
+                    {
+                        filter.SetEnabled(type.ToString(), enable);
+                        ConsoleLog(type + Loc.T(enable ? " — сообщения включены" : " — сообщения выключены"));
+                    }
+                    else if (Enum.TryParse(args[1], true, out LogItems channel) && Enum.IsDefined(typeof(LogItems), channel))
+                    {
+                        filter.SetEnabled(channel.ToString(), enable);
+                        ConsoleLog(channel + Loc.T(enable ? " — вывод журнала включён" : " — вывод журнала выключен"));
+                    }
+                    else if (args[1].Equals("stacktrace", StringComparison.OrdinalIgnoreCase) ||
+                             args[1].Equals("stack_trace", StringComparison.OrdinalIgnoreCase))
+                    {
+                        displayTrace = enable;
+                        ConsoleLog(Loc.T(enable ? "Показ стека включён" : "Показ стека выключен"));
                     }
                     else
                     {
-                        ConsoleLog("Usage: console <enable/disable> <feedbackType>");
+                        ConsoleLog(Loc.T("Неизвестный тип сообщений"));
+                        ConsoleLog(Loc.T("Доступные типы "));
+                        ConsoleLog(string.Join(", ", Enum.GetNames(typeof(LogType))));
+                        ConsoleLog(string.Join(", ", Enum.GetNames(typeof(LogItems))));
                     }
                     break;
-
             }
         }
 
-        //
-        // Update the input every frame
-        // This gets new key input and calls the OnInputText callback
-        //
-        void Update()
-        {
-            input.Update();
-        }
+        private void Update() => input.Update();
 
-        //
-        // It's important to call console.ShutDown in OnDestroy
-        // because compiling will error out in the editor if you don't
-        // because we redirected output. This sets it back to normal.
-        //
-        void OnDestroy()
+        private void OnDestroy()
         {
+            Application.logMessageReceived -= Application_logMessageReceived;
+            input.OnInputText -= OnInputText;
             console.Shutdown();
         }
     }

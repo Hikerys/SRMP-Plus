@@ -1,11 +1,6 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using SRMultiplayer.Networking;
 using SRMultiplayer.Packets;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using UnityEngine;
 
 namespace SRMultiplayer.Patches
 {
@@ -38,7 +33,6 @@ namespace SRMultiplayer.Patches
 
             if (__instance.isActiveAndEnabled && __instance.fireActive)
             {
-
             }
         }
     }

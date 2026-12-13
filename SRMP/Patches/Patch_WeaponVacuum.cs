@@ -1,10 +1,9 @@
-﻿using HarmonyLib;
+using HarmonyLib;
 using SRMultiplayer.Packets;
 using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection.Emit;
-using System.Text;
 using UnityEngine;
 
 namespace SRMultiplayer.Patches
@@ -92,7 +91,7 @@ namespace SRMultiplayer.Patches
         {
             if (!Globals.IsMultiplayer) return;
 
-            if(__instance.vacFX.activeSelf && !m_VacFXActive)
+            if (__instance.vacFX.activeSelf && !m_VacFXActive)
             {
                 new PacketPlayerFX()
                 {
@@ -101,7 +100,7 @@ namespace SRMultiplayer.Patches
                     Enable = true
                 }.Send();
             }
-            else if(!__instance.vacFX.activeSelf && m_VacFXActive)
+            else if (!__instance.vacFX.activeSelf && m_VacFXActive)
             {
                 new PacketPlayerFX()
                 {
@@ -155,6 +154,58 @@ namespace SRMultiplayer.Patches
                 Type = (byte)PacketPlayerFX.FXType.Airburst,
                 Enable = true
             }.Send(Lidgren.Network.NetDeliveryMethod.Unreliable);
+        }
+    }
+}
+namespace SRMultiplayer.Patches
+{
+    // Expel creates and registers the actor BEFORE it applies emotions and charges the slot.
+    // Keep that actor local until the game actually debits it, including on exceptional exits.
+    [HarmonyPatch(typeof(WeaponVacuum), "ExpelAmmo")]
+    internal static class SlimeShot
+    {
+        internal sealed class Pending
+        {
+            internal Ammo.Slot Slot;
+            internal int Count;
+            internal GameObject Actor;
+            internal MonomiPark.SlimeRancher.Regions.RegionRegistry.RegionSetId Region;
+            internal Pending Previous;
+        }
+
+        [ThreadStatic] private static Pending active;
+
+        static void Prefix(WeaponVacuum __instance, out Pending __state)
+        {
+            __state = null;
+            if (!Globals.IsMultiplayer || Globals.HandlePacket) return;
+            var ammo = __instance.player.Ammo;
+            var slot = ammo.Slots[ammo.GetSelectedAmmoIdx()];
+            if (slot == null || slot.count <= 0 || !Identifiable.IsSlime(slot.id)) return;
+
+            // Old guest saves can omit emotions. An empty set preserves prefab defaults.
+            if (slot.emotions == null) slot.emotions = new SlimeEmotionData();
+            active = __state = new Pending { Slot = slot, Count = slot.count, Previous = active };
+        }
+
+        internal static bool Stage(GameObject actor, Identifiable.Id id,
+            MonomiPark.SlimeRancher.Regions.RegionRegistry.RegionSetId region)
+        {
+            if (active == null || active.Slot.id != id || active.Actor != null) return false;
+            active.Actor = actor;
+            active.Region = region;
+            return true;
+        }
+
+        static void Finalizer(Pending __state)
+        {
+            if (__state == null || active != __state) return;
+            active = __state.Previous;
+            if (__state.Actor == null) return;
+            if (__state.Slot.count == __state.Count - 1)
+                GameModel_RegisterActor.Publish(__state.Actor, __state.Slot.id, __state.Region);
+            else
+                Destroyer.DestroyActor(__state.Actor, "SRMP+: uncharged slime shot");
         }
     }
 }

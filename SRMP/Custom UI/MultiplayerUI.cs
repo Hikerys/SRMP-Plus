@@ -1,545 +1,424 @@
-﻿using UnityEngine;
-using System.Collections;
-using SRMultiplayer;
-using UnityEngine.SceneManagement;
 using System;
-using System.Text.RegularExpressions;
-using SRMultiplayer.EpicSDK;
+using SRMultiplayer;
 using SRMultiplayer.Networking;
 using SRMultiplayer.Packets;
+using UnityEngine;
+using UnityEngine.SceneManagement;
 
 public class MultiplayerUI : SRSingleton<MultiplayerUI>
 {
-    private Rect windowRect = new Rect(Screen.width - 300 - 20, 20, 300, 500);
-    private Vector2 playersScroll = Vector2.zero;
-    private string ipaddress = "localhost";
-    private string port = "16500";
-    private string servercode = "";
-
-    //use internal name with getter and setter to allow the menu panel to remember the users last choice
-    private int _menuOpen;
-    private int menuOpen  //menu open hold the current menu state (0 colapsed, 1 minimized, 2 open)
-    {
-        get
-        {
-            return _menuOpen;
-        }
-        set
-        {
-            _menuOpen = value;
-
-            //save users setting
-            PlayerPrefs.SetInt("SRMP_Menu", menuOpen);
-        }
-    }
-
-
-    private string username;
-    private float lastCodeUse;
-    private ConnectError error;
-    private ConnectHelp help;
-    private string errorMessage;
-
+    private const int DefaultPort = 16500;
+    private const int InviteLimit = 128;
+    private Rect window;
+    private Vector2 scroll;
+    private int mode;
+    private bool editingName;
+    private bool help;
+    private string nameDraft;
+    private string invite = "";
+    private string port;
+    private string copied;
+    private float copiedUntil;
+    private bool steamAvailable;
+    private bool preferSteam = true;
+    private float checkSteamAt;
+    private NetworkPlayer confirmKick;
+    private Action pending;
     public PacketKickClient kickData;
+    private PacketKickClient shownError;
+    private GUISkin skin;
+    private GUIStyle windowStyle, label, heading, hint, warning, button, input, primary;
 
-    public enum ConnectError
-    {
-        None,
-        InvalidServerCode,
-        ServerCodeTimeout,
-        Kicked,
-        Message
-    }
-
-    public enum ConnectHelp
-    {
-        None,
-        ServerCode,
-        Hosting,
-    }
-
-    /// <summary>
-    /// Creation of gui with side panel is last display state
-    /// </summary>
     public override void Awake()
     {
         base.Awake();
-
-        //set default ui location width adapting numbers for smaller resolutions
-        float width = 300;
-        if (Screen.width / 4 < width) width = Screen.width / 4;
-        windowRect = new Rect(Screen.width - width - 20, 20, width, 500);
-
-        Globals.Username = PlayerPrefs.GetString("SRMP_Username", "");
-        ipaddress = PlayerPrefs.GetString("SRMP_IP", "localhost");
-        port = PlayerPrefs.GetString("SRMP_Port", "16500");
-
-        menuOpen = PlayerPrefs.GetInt("SRMP_Menu", 2); ; //start panel open by default
-
-        username = Globals.Username;
+        Loc.Initialize();
+        mode = Mathf.Clamp(PlayerPrefs.GetInt("SRMP_Menu", 2), 0, 2);
+        nameDraft = Globals.Username = PlayerPrefs.GetString("SRMP_Username", "").Trim();
+        port = PlayerPrefs.GetString("SRMP_Port", DefaultPort.ToString());
+        if (!ValidPort(out _)) port = DefaultPort.ToString();
+        window = new Rect(Screen.width - 372, 16, 356, 0);
     }
 
-    /// <summary>
-    /// Update of panel display
-    /// </summary>
+    private bool ValidPort(out int number) =>
+        int.TryParse(port, out number) && number >= 1 && number <= 65535;
+
+    private bool Submit(string title, bool enabled)
+    {
+        bool previous = GUI.enabled;
+        try
+        {
+            GUI.enabled = previous && enabled;
+            return GUILayout.Button(title, primary);
+        }
+        finally { GUI.enabled = previous; }
+    }
+
+    private void SetMode(int next)
+    {
+        mode = next;
+        PlayerPrefs.SetInt("SRMP_Menu", mode);
+    }
+
     private void Update()
     {
-        if (lastCodeUse > 0f)
+        // Network and scene changes must happen outside the IMGUI layout/repaint pass.
+        Loc.FollowGame();
+        var action = pending;
+        pending = null;
+        if (action != null)
         {
-            var prevTime = lastCodeUse;
-            lastCodeUse -= Time.deltaTime;
-            if (prevTime > 0f && lastCodeUse <= 0f)
+            scroll = Vector2.zero;
+            try { action(); }
+            catch (Exception ex)
             {
-                error = ConnectError.ServerCodeTimeout;
+                SRMP.Log("Multiplayer menu: " + ex);
+                kickData = new PacketKickClient { reason = PacketKickClient.Reason.Custom, data = ex.Message };
             }
         }
-
-
-        //this sets presskey senarios
-        if (Input.GetKeyDown(KeyCode.F4))
+        if (shownError != kickData)
         {
-            //use the f4 key to swap between collapsed and minimized
-            menuOpen = menuOpen == 2 ? 0 : 2;
+            shownError = kickData;
+            scroll = Vector2.zero;
+            if (kickData != null) mode = 2;
         }
-        if (Input.GetKeyDown(KeyCode.F3))
+        if (Input.GetKeyDown(KeyCode.F4)) SetMode(mode == 2 ? 0 : 2);
+        if (Input.GetKeyDown(KeyCode.F3)) SetMode(mode == 2 ? 1 : 2);
+
+        if (!Globals.GameLoaded || Globals.IsMultiplayer || Globals.PauseState != PauseState.Pause)
         {
-            //use the f3 key to set minimized or maximized
-            menuOpen = menuOpen < 2 ? 2 : 1;
+            checkSteamAt = 0;
+            return;
+        }
+        if (Time.unscaledTime >= checkSteamAt)
+        {
+            checkSteamAt = Time.unscaledTime + 3;
+            steamAvailable = MultiplayerSession.SteamAvailable;
         }
     }
-    /// <summary>
-    /// Handle draw event of the gui
-    /// </summary>
+
+    private void PrepareStyles()
+    {
+        if (skin == GUI.skin && windowStyle != null) return;
+        skin = GUI.skin;
+        var font = RussianChatFont.GetInput(skin).font;
+        windowStyle = new GUIStyle(skin.window) { font = font, fontSize = 14, richText = false };
+        label = new GUIStyle(skin.label)
+        {
+            font = font,
+            fontSize = 14,
+            richText = false,
+            wordWrap = true,
+            alignment = TextAnchor.MiddleLeft
+        };
+        heading = new GUIStyle(label) { fontSize = 16, fontStyle = FontStyle.Bold };
+        heading.normal.textColor = new Color(1f, 0.87f, 0.53f);
+        hint = new GUIStyle(label) { fontSize = 13 };
+        hint.normal.textColor = new Color(0.82f, 0.88f, 0.93f);
+        warning = new GUIStyle(label);
+        warning.normal.textColor = new Color(1f, 0.7f, 0.55f);
+        input = new GUIStyle(skin.textField)
+        {
+            font = font,
+            fontSize = 14,
+            richText = false,
+            wordWrap = false,
+            alignment = TextAnchor.MiddleLeft,
+            fixedHeight = 28,
+            stretchWidth = true
+        };
+        button = new GUIStyle(skin.button) { font = font, fontSize = 14, richText = false, fixedHeight = 26 };
+        primary = new GUIStyle(button) { fontStyle = FontStyle.Bold, fixedHeight = 32 };
+        primary.normal.textColor = heading.normal.textColor;
+    }
+
     private void OnGUI()
     {
-        //verify on a window that the menu can be drawn on
-        if ((!Levels.isMainMenu() && !Globals.IsMultiplayer && Globals.PauseState != PauseState.Pause)) return;
-        if (Globals.IsMultiplayer && Globals.PauseState != PauseState.Pause) return;
+        if (SceneManager.GetActiveScene().buildIndex < 2 || MultiplayerSession.Instance == null) return;
+        if (Globals.IsMultiplayer ? Globals.PauseState != PauseState.Pause :
+            !Levels.isMainMenu() && (!Globals.GameLoaded || Globals.PauseState != PauseState.Pause)) return;
 
-        //if yes draw the window for the given state
-        if (SceneManager.GetActiveScene().buildIndex >= 2)
+        PrepareStyles();
+        float width = Mathf.Min(356, Screen.width - 16);
+        float height = mode == 0 ? 56 : mode == 1 ? 138 :
+            Globals.IsMultiplayer ? 408 : kickData != null || help ? 340 :
+            MultiplayerSession.Instance.Connecting ? 178 :
+            editingName || !MultiplayerSession.ValidName(Globals.Username) ? 212 : 302;
+        if (mode == 2) height += 36;
+        height = Mathf.Min(height, Screen.height - 16);
+        window.x = Mathf.Clamp(window.x, 8, Screen.width - width - 8);
+        window.y = Mathf.Clamp(window.y, 8, Screen.height - height - 8);
+        window.width = width;
+        window.height = height;
+        window = GUILayout.Window(GetInstanceID(), window, DrawWindow, "SRMP+ " + Globals.DisplayVersion,
+            windowStyle, GUILayout.Width(width), GUILayout.Height(height));
+    }
+
+    private void DrawWindow(int id)
+    {
+        GUILayout.BeginHorizontal();
+        if (GUILayout.Button(mode == 1 ? Loc.T("F3  Развернуть") : Loc.T("F3  Кратко"), button))
+            pending = () => SetMode(mode == 1 ? 2 : 1);
+        if (GUILayout.Button(mode == 0 ? Loc.T("F4  Развернуть") : Loc.T("F4  Свернуть"), button))
+            pending = () => SetMode(mode == 0 ? 2 : 0);
+        GUILayout.EndHorizontal();
+
+        if (mode == 2)
         {
-            //check to make sure the panel is taking less than 25% of the screen if possible
-            float width = 300;
-            if(Screen.width/ 4 < width) width = Screen.width/4;
-            windowRect.width = width;
-
-            //check to see if the windows needs to move due to it being off the screen from size change
-            //also prevent the user from dragging it off the screen
-            if (windowRect.x + 20 + windowRect.width > Screen.width) windowRect.x = Screen.width - windowRect.width - 20;
-            if (windowRect.y + 20 + windowRect.height > Screen.height) windowRect.y = (Screen.height - windowRect.height - 20) >= 20 ? (Screen.height - windowRect.height - 20) : 20;
-            if (windowRect.x < 20) windowRect.x = 20;
-            if (windowRect.y < 20) windowRect.y = 20;
-
-            
-
-            //drawn in the window
-            switch (menuOpen)
+            GUILayout.BeginHorizontal();
+            LanguageButton("auto", Loc.T("Как в игре"));
+            LanguageButton("ru", "Русский");
+            LanguageButton("en", "English");
+            GUILayout.EndHorizontal();
+        }
+        if (mode != 0)
+        {
+            scroll = GUILayout.BeginScrollView(scroll, false, false, GUIStyle.none, skin.verticalScrollbar);
+            var session = MultiplayerSession.Instance;
+            if (Globals.BeatrixController == null)
+                GUILayout.Label(Loc.T("Не найдены анимации. Закройте игру и повторно запустите установщик SRMP+."), warning);
+            else if (kickData != null) DrawError();
+            else if (session.Connecting)
             {
-                case 0: //collapsed
-                    windowRect.height = 50;
-                    windowRect = GUILayout.Window(1, windowRect, ClosedWindow, "SRMP v" + Globals.Version);
-                    break;
-                case 1: //minimized
-                    windowRect.height = 100;
-                    windowRect = GUILayout.Window(1, windowRect, MiniWindow, "SRMP v" + Globals.Version);
-                    break;
-                case 2: //open
-                    windowRect.height = 500;
-                    windowRect = GUILayout.Window(1, windowRect, MultiplayerWindow, "SRMP v" + Globals.Version);
-                    break;
+                GUILayout.Label(Loc.T("Подключаемся к хосту…"), heading);
+                if (GUILayout.Button(Loc.T("Отменить"), button))
+                    pending = () => { if (session.Connecting) session.CloseSession(); };
             }
+            else if (mode == 1) DrawSummary(session);
+            else if (Globals.IsMultiplayer) DrawRoom(session);
+            else if (editingName || !MultiplayerSession.ValidName(Globals.Username)) DrawName();
+            else if (help) DrawHelp();
+            else
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(Globals.Username, label);
+                if (GUILayout.Button(Loc.T("Сменить ник"), button, GUILayout.Width(112)))
+                    pending = () => { nameDraft = Globals.Username; editingName = true; };
+                GUILayout.EndHorizontal();
+                GUILayout.Space(6);
+                if (Levels.isMainMenu()) DrawJoin(session);
+                else DrawHost(session);
+            }
+            GUILayout.EndScrollView();
+        }
+        GUI.DragWindow(new Rect(0, 0, window.width, 20));
+    }
 
+    private void LanguageButton(string code, string caption)
+    {
+        if (GUILayout.Button(caption, Loc.Preference == code ? primary : button, GUILayout.Width(102)))
+            pending = () => Loc.Select(code);
+    }
 
+    private void DrawSummary(MultiplayerSession session)
+    {
+        if (!MultiplayerSession.ValidName(Globals.Username))
+        {
+            if (GUILayout.Button(Loc.T("Выбрать ник"), button)) pending = () => SetMode(2);
+            return;
+        }
+        string role = Globals.IsServer ? Loc.T("Хост") : Globals.IsClient ? Loc.T("Гость") : Loc.T("Ник");
+        GUILayout.Label(role + " · " + Globals.Username, label);
+        if (Globals.IsServer) DrawCopy(Globals.ServerCode);
+        else if (!Globals.IsMultiplayer && !Levels.isMainMenu())
+        {
+            bool steam = preferSteam && steamAvailable;
+            if (GUILayout.Button(steam ? Loc.T("Открыть через Steam") : Loc.T("Открыть по TCP"), button))
+                StartHosting(session, steam);
         }
     }
-    /// <summary>
-    /// display for the function keyps section of the gui
-    /// </summary>
-    private void FunctionKeys()
+
+    private void DrawName()
     {
-        if (menuOpen != 0)
-        {
-            GUILayout.Label("Press Button or Key To Change Style");
-        }
+        GUILayout.Label(Loc.T("Ник в игре"), heading);
+        nameDraft = GUILayout.TextField(nameDraft, 30, input, GUILayout.Width(window.width - 44));
+        string name = nameDraft.Trim();
+        bool valid = MultiplayerSession.ValidName(name);
+        GUILayout.Label(Loc.T("До 30 знаков. Буквы, цифры, пробел, дефис и подчёркивание."), valid ? hint : warning);
         GUILayout.BeginHorizontal();
-        if (GUILayout.Button(menuOpen == 1 ? "F3 - Full" : "F3 - Mini"))
+        if (Submit(Loc.T("Сохранить"), valid))
+            pending = () =>
+            {
+                Globals.Username = name;
+                PlayerPrefs.SetString("SRMP_Username", name);
+                PlayerPrefs.Save();
+                editingName = false;
+            };
+        if (MultiplayerSession.ValidName(Globals.Username) && GUILayout.Button(Loc.T("Отмена"), button))
+            pending = () => editingName = false;
+        GUILayout.EndHorizontal();
+    }
+
+    private void DrawJoin(MultiplayerSession session)
+    {
+        GUILayout.Label(Loc.T("Войти в игру"), heading);
+        GUILayout.Label(Loc.T("Код Steam, 7 знаков в локальной сети или адрес вида IP:порт#код"), hint);
+        GUILayout.BeginHorizontal();
+        invite = GUILayout.TextField(invite, InviteLimit, input, GUILayout.Width(window.width - 134));
+        if (GUILayout.Button(Loc.T("Вставить"), button, GUILayout.Width(86)))
         {
-            menuOpen = menuOpen == 1 ? 2 : 1;
+            var text = (GUIUtility.systemCopyBuffer ?? "").Trim();
+            if (text.Length <= InviteLimit) invite = text;
+            GUI.FocusControl(null);
         }
-        GUILayout.FlexibleSpace();
-        if (GUILayout.Button(menuOpen == 0 ? "F4 - Full" : "F4 - Colapsed"))
+        GUILayout.EndHorizontal();
+        if (Submit(Loc.T("Подключиться"), !string.IsNullOrWhiteSpace(invite)))
+            pending = () => session.JoinLobby(invite.Trim());
+        if (GUILayout.Button(Loc.T("Как пригласить друзей?"), button)) pending = () => help = true;
+    }
+
+    private void DrawHost(MultiplayerSession session)
+    {
+        GUILayout.Label(Loc.T("Открыть ферму для друзей"), heading);
+        bool steam = steamAvailable && preferSteam;
+        if (steamAvailable)
         {
-            menuOpen = menuOpen == 0 ? 2 : 0;
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("Steam", steam ? primary : button)) pending = () => preferSteam = true;
+            if (GUILayout.Button(Loc.T("Напрямую"), steam ? button : primary)) pending = () => preferSteam = false;
+            GUILayout.EndHorizontal();
+        }
+        if (steam)
+            GUILayout.Label(Loc.T("Гости должны быть в вашем списке друзей Steam."), hint);
+        else
+        {
+            GUILayout.Label(steamAvailable ? Loc.T("Локальная сеть, VPN или доступный IP.") :
+                Loc.T("Steam недоступен. Можно играть по локальной сети, через VPN или по IP."), hint);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(Loc.T("Порт TCP"), label);
+            port = GUILayout.TextField(port, 5, input, GUILayout.Width(88));
+            GUILayout.EndHorizontal();
+        }
+        bool valid = steam || ValidPort(out _);
+        if (Submit(valid ? Loc.T("Открыть игру") : Loc.T("Введите порт от 1 до 65535"), valid))
+            StartHosting(session, steam);
+    }
+
+    private void StartHosting(MultiplayerSession session, bool steam)
+    {
+        bool valid = ValidPort(out int number);
+        if (!steam && !valid)
+        {
+            pending = () => SetMode(2);
+            return;
+        }
+        pending = () =>
+        {
+            if (!Globals.GameLoaded || Globals.IsMultiplayer) return;
+            if (!steam)
+            {
+                port = number.ToString();
+                PlayerPrefs.SetString("SRMP_Port", port);
+                PlayerPrefs.Save();
+            }
+            session.CreateLobby(steam, valid ? number : DefaultPort);
+        };
+    }
+
+    private void DrawCopy(string text)
+    {
+        GUILayout.BeginHorizontal();
+        GUILayout.Label(text, label);
+        bool done = copied == text && Time.unscaledTime < copiedUntil;
+        if (GUILayout.Button(done ? Loc.T("Скопировано") : Loc.T("Копировать"), button, GUILayout.Width(112)))
+        {
+            GUIUtility.systemCopyBuffer = text;
+            copied = text;
+            copiedUntil = Time.unscaledTime + 2;
         }
         GUILayout.EndHorizontal();
     }
-    /// <summary>
-    /// Sets the window display for collapsed
-    /// Only activated if the id is the id for the window
-    /// </summary>
-    private void ClosedWindow(int id)
+
+    private void DrawRoom(MultiplayerSession session)
     {
-        if (id != 1) return;
-        //display f3 and f4 commands
-        FunctionKeys();
-
-        GUI.DragWindow(new Rect(0, 0, 10000, 10000));
-    }
-    /// <summary>
-    /// Sets the window display for summary mode
-    /// Only activated if the id is the id for the window
-    /// </summary>
-    private void MiniWindow(int id)
-    {
-        if (id != 1) return;
-
-        //display f3 and f4 commands
-        FunctionKeys();
-
-        //show username and current connection status
-        GUIStyle standard = new GUIStyle(GUI.skin.label);
-        GUIStyle red = new GUIStyle(GUI.skin.label);
-        red.normal.textColor = Color.red;
-
-
-        if (string.IsNullOrWhiteSpace(Globals.Username))
+        if (Globals.IsServer)
         {
-            GUILayout.Label("Username: Not Set", red);
-        }
-        else
-        {
-            GUILayout.Label("Username: " + Globals.Username);
-
-            if (Globals.IsServer)
+            GUILayout.Label(session.UsingSteam ? Loc.T("Код Steam") : Loc.T("Код локальной сети"), heading);
+            DrawCopy(Globals.ServerCode);
+            if (!session.UsingSteam)
             {
-                GUILayout.Label("Status: Host");
-            }
-            else if (Globals.IsClient)
-            {
-
-                GUIStyle green = new GUIStyle(GUI.skin.label);
-                green.normal.textColor = Color.green;
-                GUILayout.Label("Status: Client", green);
-            }
-            else
-            {
-                bool canHost = true;
-
-                GUILayout.BeginHorizontal();
-                GUILayout.Label("Status: Disconnected", red);
-
-                GUILayout.FlexibleSpace();
-                if (canHost)
-                {
-                    //only show host if not main menu
-                    if (!Levels.isMainMenu())
-                    {
-                        if (GUILayout.Button("Host"))
-                        {
-                            EpicApplication.Instance.Lobby.CreateLobby();
-                            SaveSettings();
-                        }
-                    }
-                }
-                GUILayout.EndHorizontal();
-                if (!canHost)
-                {
-                    GUILayout.Label("Invalid Port Settings", red);
-                }
-            }
-
-        }
-        GUI.DragWindow(new Rect(0, 0, 10000, 10000));
-    }
-    /// <summary>
-    /// Sets the window display for full display mode
-    /// Only activated if the id is the id for the window
-    /// </summary>
-    private void MultiplayerWindow(int id)
-    {
-        if (id != 1) return;
-
-        //display f3 and f4 commands
-        FunctionKeys();
-
-        //now display standard 
-        if (string.IsNullOrWhiteSpace(Globals.Username))
-        {
-            UsernameGUI();
-        }
-        else
-        {
-            if (Globals.IsServer)
-            {
-                ServerGUI();
-            }
-            else if (Globals.IsClient)
-            {
-                ClientGUI();
-            }
-            else
-            {
-                if (kickData != null)
-                {
-                    ErrorGUI();
-                }
-                else if (help != ConnectHelp.None)
-                {
-                    HelpGUI();
-                }
+                if (!session.DiscoveryAvailable)
+                    GUILayout.Label(Loc.T("Автопоиск недоступен. Передайте полный адрес с кодом."), warning);
+                GUILayout.Label(Loc.T("Приглашения по IP"), heading);
+                var addresses = session.DirectInvites;
+                if (addresses.Length == 0)
+                    GUILayout.Label(string.Format(Loc.T("Отправьте свой IP в формате IP:{0}#{1}"), port, Globals.ServerCode), hint);
                 else
                 {
-                    if (lastCodeUse > 0f)
-                    {
-                        GUILayout.Label("Trying to connect with server code...");
-                    }
-                    else if (Levels.isMainMenu())
-                    {
-                        ConnectGUI();
-                    }
-                    else
-                    {
-                        HostGUI();
-                    }
+                    GUILayout.Label(Loc.T("Выберите адрес сети, общей с гостем."), hint);
+                    foreach (string address in addresses) DrawCopy(address);
                 }
             }
         }
+        else GUILayout.Label(Loc.T("Вы в гостях · ") + (session.UsingSteam ? "Steam" : "TCP"), heading);
 
-        GUI.DragWindow(new Rect(0, 0, 10000, 10000));
-    }
-
-    /// <summary>
-    /// Display the active server info part of the gui
-    /// </summary>
-    private void ServerGUI()
-    {
-        GUILayout.Label("You are the server");
-        GUILayout.Space(20);
-
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("Server Code: " + Globals.ServerCode);
-        if (GUILayout.Button("Copy"))
+        GUILayout.Space(8);
+        GUILayout.Label(Loc.T("Игроки  ") + Globals.Players.Count + " / 16", heading);
+        foreach (var member in Globals.Players.Values)
         {
-            GUIUtility.systemCopyBuffer = Globals.ServerCode;
-        }
-        GUILayout.EndHorizontal();
-        
-        GUILayout.Label("Players");
-        playersScroll = GUILayout.BeginScrollView(playersScroll, GUI.skin.box);
-        foreach (var player in Globals.Players.Values)
-        {
-            if (player.IsLocal) continue;
-
+            if (member == null || string.IsNullOrEmpty(member.Username)) continue;
             GUILayout.BeginHorizontal();
-            GUILayout.Label(player.Username);
-            if (GUILayout.Button("Kick"))
+            string role = member.ID == 1 ? Loc.T(" · хост") : "";
+            GUILayout.Label(member.Username + role + (member.IsLocal ? Loc.T(" · вы") : ""), label);
+            if (Globals.IsServer && !member.IsLocal)
             {
-                NetworkServer.Instance.DisconnectKick(player);
+                if (confirmKick == member)
+                {
+                    if (GUILayout.Button(Loc.T("Да"), button, GUILayout.Width(48)))
+                        pending = () =>
+                        {
+                            confirmKick = null;
+                            if (Globals.IsServer && member != null &&
+                                Globals.Players.TryGetValue(member.ID, out var current) && current == member)
+                                NetworkServer.Instance.DisconnectKick(member);
+                        };
+                    if (GUILayout.Button(Loc.T("Нет"), button, GUILayout.Width(48))) pending = () => confirmKick = null;
+                }
+                else if (GUILayout.Button(Loc.T("Исключить"), button, GUILayout.Width(106)))
+                    pending = () => confirmKick = member;
             }
             GUILayout.EndHorizontal();
         }
-        GUILayout.EndScrollView();
-    }
-    /// <summary>
-    /// Display the client info part of the gui
-    /// </summary>
-    private void ClientGUI()
-    {
-        GUILayout.Label("You are a client");
-        GUILayout.Space(20);
-
-        GUILayout.Label("Players");
-        playersScroll = GUILayout.BeginScrollView(playersScroll, GUI.skin.box);
-        foreach (var player in Globals.Players.Values)
-        {
-            if (player.IsLocal) continue;
-
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(player.Username);
-            GUILayout.EndHorizontal();
-        }
-        GUILayout.EndScrollView();
+        GUILayout.Label(Loc.T("Чтобы завершить сеанс, выберите «Сохранить и выйти» в меню игры."), hint);
     }
 
-    /// <summary>
-    /// Display the connection information of the gui
-    /// this section includes user information,
-    /// how to and other imbedded sections for handling display
-    /// </summary>
-    private void ConnectGUI()
+    private void DrawHelp()
     {
-        GUILayout.Label("Username: " + Globals.Username);
-        if (GUILayout.Button("Change Username"))
-        {
-            Globals.Username = "";
-            return;
-        }
-
-        GUILayout.Space(20);
-        if (GUILayout.Button("How do I host a game?"))
-        {
-            help = ConnectHelp.Hosting;
-        }
-
-        GUILayout.Space(20);
-
-        GUILayout.Label("Join with server code:");
-        GUILayout.BeginHorizontal();
-        servercode = GUILayout.TextField(servercode, 7, GUILayout.Width(120));
-        servercode = servercode.Replace(" ", "").ToUpper();
-        if (GUILayout.Button("Join"))
-        {
-            lastCodeUse = 5;
-            EpicApplication.Instance.Lobby.JoinLobby(servercode);
-        }
-        GUILayout.EndHorizontal();
+        GUILayout.Label(Loc.T("Как стать хостом"), heading);
+        GUILayout.Label(Loc.T("1. Создайте ферму или загрузите сохранение. Откройте меню паузы."), label);
+        GUILayout.Label(Loc.T("2. В панели SRMP+ выберите способ связи и нажмите «Открыть игру»."), label);
+        GUILayout.Label(Loc.T("3. Отправьте друзьям код Steam или код локальной сети. Для VPN и прямого подключения скопируйте адрес целиком вместе с кодом."), label);
+        GUILayout.Label(Loc.T("Сверьте версию SRMP+ и моды. В Steam добавьте друг друга в друзья. Отправляйте код только тем, кому доверяете."), hint);
+        GUILayout.Space(8);
+        GUILayout.Label("SRMP+ © 2026 Hikerys · SRMP © 2021 Saty", hint);
+        GUILayout.Label(Loc.T("Неофициальный форк. Распространяется по GNU GPL v3 без гарантий. См. LICENSE.txt и CREDITS.md."), hint);
+        if (GUILayout.Button(Loc.T("Назад"), button)) pending = () => help = false;
     }
 
-    /// <summary>
-    /// Display the hosting info part of the gui
-    /// </summary>
-    private void HostGUI()
+    private void DrawError()
     {
-        GUILayout.Label("Username: " + Globals.Username);
-        if (GUILayout.Button("Change Username"))
-        {
-            Globals.Username = "";
-            return;
-        }
-
-
-        if (GUILayout.Button("Host"))
-        {
-            EpicApplication.Instance.Lobby.CreateLobby();
-            SaveSettings();
-        }
-
-    }
-
-    /// <summary>
-    /// Display the Help info part of the gui with instructions for hosting
-    /// </summary>
-    private void HelpGUI()
-    {
-        switch (help)
-        {
-            case ConnectHelp.ServerCode:
-                {
-
-                }
-                break;
-            case ConnectHelp.Hosting:
-                {
-                    GUILayout.Label("You can host a game by loading any Singleplayer save.");
-                    GUILayout.Label("When the game is loaded, pause it and the HostUI should appear.");
-                    GUILayout.Label("(Please make a backup of your Singleplayer save to avoid data loss on crashes or error)");
-
-                    if (GUILayout.Button("Okay"))
-                    {
-                        help = ConnectHelp.None;
-                    }
-                }
-                break;
-        }
-    }
-    /// <summary>
-    /// Display the Error summaries in the gui
-    /// </summary>
-    private void ErrorGUI()
-    {
+        GUILayout.Label(Loc.T("Сетевая игра"), heading);
+        string message;
         switch (kickData.reason)
         {
             case PacketKickClient.Reason.Kicked:
-                GUILayout.Label("You got kicked from the game");
-
-                if (GUILayout.Button("Okay"))
-                {
-                    kickData = null;
-                }
+                message = Loc.T("Хост исключил вас из игры.");
                 break;
             case PacketKickClient.Reason.VersionMismatch:
-                GUILayout.Label("Your version is different from the server version!");
-                GUILayout.Label($"Your Version: {Globals.Version}");
-                GUILayout.Label($"Server Version: {kickData.data}");
-                
-                if (GUILayout.Button("Okay"))
-                {
-                    kickData = null;
-                }
+                var version = (int)kickData.data;
+                message = string.Format(Loc.T("Разные версии SRMP+. У вас {0}, у хоста {1}."), Globals.DisplayVersion, Globals.FormatVersion(version));
                 break;
             case PacketKickClient.Reason.ModsMismatch:
-                GUILayout.Label("The server has different mods installed!");
-                GUILayout.Label((string)kickData.data);
-                
-                if (GUILayout.Button("Okay"))
-                {
-                    kickData = null;
-                }
+                message = Loc.T("Различается набор модов. Проверьте ") + kickData.data;
                 break;
             case PacketKickClient.Reason.DLCMismatch:
-                GUILayout.Label("The server has different DLCs installed!");
-                GUILayout.Label((string)kickData.data);
-                
-                if (GUILayout.Button("Okay"))
-                {
-                    kickData = null;
-                }
+                message = Loc.T("Различается набор дополнений. Проверьте ") + kickData.data;
                 break;
-            case PacketKickClient.Reason.Custom:
-                GUILayout.Label((string)kickData.data);
-                
-                if (GUILayout.Button("Okay"))
-                {
-                    kickData = null;
-                }
+            default:
+                message = Loc.Error(kickData.data as string);
                 break;
         }
-        
-    }
-    /// <summary>
-    /// Display the Current user information 
-    /// </summary>
-    private void UsernameGUI()
-    {
-        GUILayout.BeginHorizontal();
-        GUILayout.Label("Username", GUILayout.Width(60));
-        username = GUILayout.TextField(username, 30);
-        GUILayout.EndHorizontal();
-
-        if (string.IsNullOrWhiteSpace(username) || !new Regex(@"^[a-zA-Z_][\w]*$").IsMatch(username))
-        {
-            GUILayout.Label("Invalid username");
-        }
-        else
-        {
-            if (GUILayout.Button("Save Username"))
-            {
-                Globals.Username = username;
-                SaveSettings();
-                var auth = EpicApplication.Instance.Authentication;
-                if (auth.IsLoggedIn)
-                    auth.Logout();
-                auth.Login(username);
-            }
-        }
-    }
-    /// <summary>
-    /// Saves the gui settings for the user
-    /// </summary>
-    private void SaveSettings()
-    {
-        PlayerPrefs.SetString("SRMP_Username", Globals.Username);
-        PlayerPrefs.SetString("SRMP_IP", ipaddress);
-        PlayerPrefs.GetString("SRMP_Port", port);
-    }
-    /// <summary>
-    /// Handles connection resonces display when connection is lost from the server
-    /// </summary>
-    public void ConnectResponse(ConnectError connectError, string message = "")
-    {
-        lastCodeUse = 0f;
-        error = connectError;
-        errorMessage = message;
+        GUILayout.Label(message, warning);
+        if (GUILayout.Button(Loc.T("Понятно"), button)) pending = () => kickData = null;
     }
 }

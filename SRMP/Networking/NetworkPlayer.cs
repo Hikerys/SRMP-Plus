@@ -1,16 +1,13 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
 using MonomiPark.SlimeRancher.Regions;
 using Newtonsoft.Json;
-using SRMultiplayer;
 using SRMultiplayer.Packets;
 using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
-using System.Threading.Tasks;
-using SRMultiplayer.EpicSDK;
 using UnityEngine;
 
 namespace SRMultiplayer.Networking
@@ -22,8 +19,6 @@ namespace SRMultiplayer.Networking
         public byte ID { get; internal set; }
         public string Username { get; internal set; }
         public bool IsLocal { get { return ID == Globals.LocalID; } }
-        public List<string> Mods { get; set; }
-        public List<DLCPackage.Id> DLCs { get; set; }
 
         public NetworkPlayerState State;
 
@@ -73,7 +68,6 @@ namespace SRMultiplayer.Networking
         private float m_LatestWeaponY;
         private float m_PreviousWeaponY;
         private Animator m_Animator;
-        private GameObject m_Camera;
         private SECTR_PointSource m_VacAudio;
         private SECTR_PointSource m_JetpackAudio;
         private SECTR_AudioCue m_VacStartCue;
@@ -101,14 +95,14 @@ namespace SRMultiplayer.Networking
 
         private void Update()
         {
-            if (!HasLoaded) return;
+            if (!HasLoaded || !Globals.IsMultiplayer || (IsLocal && !Globals.ClientLoaded)) return;
 
-            if(IsLocal)
+            if (IsLocal)
             {
                 m_MovementUpdateTimer -= Time.deltaTime;
                 if (m_MovementUpdateTimer <= 0 && m_WeaponVacuum != null)
                 {
-                    if (Vector3.Distance(m_ActualPosition, SRSingleton<SceneContext>.Instance.Player.transform.position) > 0.1f || 
+                    if (Vector3.Distance(m_ActualPosition, SRSingleton<SceneContext>.Instance.Player.transform.position) > 0.1f ||
                         !Utils.CloseEnoughForMe(m_ActualRotation, SRSingleton<SceneContext>.Instance.Player.transform.eulerAngles.y, 0.1f) ||
                         !Utils.CloseEnoughForMe(m_ActualWeaponY, m_WeaponVacuum.transform.eulerAngles.x, 0.1f))
                     {
@@ -132,7 +126,7 @@ namespace SRMultiplayer.Networking
             }
             else
             {
-                if (m_Label != null)
+                if (m_Label != null && Camera.main != null)
                 {
                     m_Label.rotation = Quaternion.LookRotation(m_Label.position - Camera.main.transform.position);
                 }
@@ -155,11 +149,11 @@ namespace SRMultiplayer.Networking
         public float GetWeaponLocation()
         {
             return m_ActualWeaponY;
-        } 
+        }
 
         private void OnAnimatorIK()
         {
-            if(m_Animator != null && m_LeftHandTarget != null)
+            if (m_Animator != null && m_LeftHandTarget != null)
             {
                 m_Animator.SetIKPositionWeight(AvatarIKGoal.LeftFoot, 1);
                 m_Animator.SetIKRotationWeight(AvatarIKGoal.LeftFoot, 1);
@@ -180,7 +174,7 @@ namespace SRMultiplayer.Networking
 
         public void PositionRotationUpdate(Vector3 pos, float rot, bool immediate)
         {
-            if(Vector3.Distance(pos, m_ActualPosition) > 10f) // Teleport detection
+            if (Vector3.Distance(pos, m_ActualPosition) > 10f) // Teleport detection
             {
                 immediate = true;
             }
@@ -243,7 +237,7 @@ namespace SRMultiplayer.Networking
                 m_JetpackStartCue = energyJetpack.jetpackStartCue;
                 m_JetpackRunCue = energyJetpack.jetpackRunCue;
                 m_JetpackEndCue = energyJetpack.jetpackEndCue;
-                
+
                 m_VacAudio = m_WeaponVacuum.vacAudio.CopyComponent(PlayerObj);
                 m_VacStartCue = m_WeaponVacuum.vacStartCue;
                 m_VacRunCue = m_WeaponVacuum.vacRunCue;
@@ -303,15 +297,6 @@ namespace SRMultiplayer.Networking
                 {
                     collider.enabled = false;
                 }
-
-                var cameraObj = new GameObject("Camera");
-                cameraObj.transform.SetParent(PlayerObj.transform);
-                cameraObj.transform.localPosition = new Vector3(0, 3, -4);
-                cameraObj.transform.localEulerAngles = new Vector3(20, 0, 0);
-                cameraObj.AddComponent<Camera>();
-                cameraObj.SetActive(false);
-
-                m_Camera = cameraObj;
             }
 
             PlayerObj.SetActive(true);
@@ -319,8 +304,11 @@ namespace SRMultiplayer.Networking
 
         internal void Save()
         {
-            var path = Path.Combine(SRMP.ModDataPath, SRSingleton<GameContext>.Instance.AutoSaveDirector.SavedGame.GetName(), UUID.ToString() + ".json");
-            File.WriteAllText(path, JsonConvert.SerializeObject(new NetworkPlayerSave()
+            string worldName = SRSingleton<GameContext>.Instance.AutoSaveDirector.SavedGame.GetName();
+            if (!PlayerSaveFile.IsWorldFileName(worldName) || UUID == Guid.Empty)
+                return;
+            var path = Path.Combine(SRMP.ModDataPath, worldName, UUID.ToString() + ".json");
+            var data = new NetworkPlayerSave
             {
                 LastUsername = Username,
                 RegionSet = (byte)CurrentRegionSet,
@@ -329,48 +317,108 @@ namespace SRMultiplayer.Networking
                 PositionY = transform.position.y,
                 PositionZ = transform.position.z,
                 Rotation = transform.eulerAngles.y
-            }));
+            };
+            PlayerSaveFile.Write(path, stream =>
+            {
+                using (var writer = new StreamWriter(stream, new UTF8Encoding(false), 1024, leaveOpen: true))
+                    writer.Write(JsonConvert.SerializeObject(data));
+            }, ValidatePosition);
         }
 
         internal void Load()
         {
-            var path = Path.Combine(SRMP.ModDataPath, SRSingleton<GameContext>.Instance.AutoSaveDirector.SavedGame.GetName(), UUID.ToString() + ".json");
-            if (File.Exists(path))
+            string worldName = SRSingleton<GameContext>.Instance.AutoSaveDirector.SavedGame.GetName();
+            if (!PlayerSaveFile.IsWorldFileName(worldName) || UUID == Guid.Empty)
+                return;
+            var path = Path.Combine(SRMP.ModDataPath, worldName, UUID.ToString() + ".json");
+            NetworkPlayerSave playerSave;
+            try
             {
-                var playerSave = JsonConvert.DeserializeObject<NetworkPlayerSave>(File.ReadAllText(path));
-                transform.position = new Vector3(playerSave.PositionX, playerSave.PositionY, playerSave.PositionZ);
-                transform.eulerAngles = new Vector3(0, playerSave.Rotation, 0);
-                UpdateWeaponRotation(playerSave.WeaponY);
-                CurrentRegionSet = (RegionRegistry.RegionSetId)playerSave.RegionSet;
+                var bytes = PlayerSaveFile.Read(path, ValidatePosition, out var recovered);
+                if (bytes == null) return;
+                playerSave = ReadPosition(bytes);
+                if (recovered) SRMP.Log($"Restored position of player {ID} from .bak.", "SAVE");
+            }
+            catch (Exception error) when (error is JsonException || error is IOException ||
+                                          error is InvalidDataException || error is UnauthorizedAccessException)
+            {
+                SRMP.Log($"Could not restore player {ID}: {error.Message}", "SAVE");
+                return;
+            }
+            PositionRotationUpdate(new Vector3(playerSave.PositionX, playerSave.PositionY, playerSave.PositionZ),
+                playerSave.Rotation, true);
+            // Old sidecars store an animator blend value, not an angle in degrees.
+            m_PreviousWeaponY = m_ActualWeaponY = m_LatestWeaponY = playerSave.WeaponY;
+            CurrentRegionSet = (RegionRegistry.RegionSetId)playerSave.RegionSet;
 
-                new PacketPlayerPosition()
-                {
-                    ID = ID,
-                    Position = transform.position,
-                    Rotation = transform.eulerAngles.y,
-                    WeaponY = m_LatestWeaponY,
-                    RegionSet = (byte)CurrentRegionSet
-                }.Send(this);
+            SendPosition(this);
+        }
+
+        // A stationary player will not emit a movement update when somebody joins.
+        internal void SendPosition(NetworkPlayer recipient)
+        {
+            new PacketPlayerPosition
+            {
+                ID = ID,
+                Position = transform.position,
+                Rotation = transform.eulerAngles.y,
+                WeaponY = IsLocal ? m_WeaponVacuum.transform.eulerAngles.x :
+                    Mathf.Clamp((0.1f - m_LatestWeaponY) * 90f, -90f, 90f),
+                RegionSet = IsLocal ? (byte)SRSingleton<SceneContext>.Instance.PlayerState.model.currRegionSetId :
+                    (byte)CurrentRegionSet
+            }.Send(recipient, NetDeliveryMethod.ReliableOrdered);
+        }
+
+        private static void ValidatePosition(byte[] bytes) => ReadPosition(bytes);
+
+        private static NetworkPlayerSave ReadPosition(byte[] bytes)
+        {
+            try
+            {
+                var data = JsonConvert.DeserializeObject<NetworkPlayerSave>(Encoding.UTF8.GetString(bytes));
+                if (string.IsNullOrEmpty(data.LastUsername) ||
+                    !Enum.IsDefined(typeof(RegionRegistry.RegionSetId), (RegionRegistry.RegionSetId)data.RegionSet) ||
+                    new[] { data.PositionX, data.PositionY, data.PositionZ, data.Rotation, data.WeaponY }
+                        .Any(v => float.IsNaN(v) || float.IsInfinity(v)))
+                    throw new InvalidDataException("Invalid guest position.");
+                return data;
+            }
+            catch (JsonException error)
+            {
+                throw new InvalidDataException("Invalid guest position file.", error);
             }
         }
 
         internal void OnLeft()
         {
-            foreach (var netRegion in Globals.Regions.Values)
+            bool isHost = Globals.IsServer;
+            foreach (var netRegion in Globals.Regions.Values.ToArray())
             {
+                if (netRegion == null)
+                    continue;
+
+                netRegion.RemovePlayer(this);
                 if (netRegion.Owner == ID)
                 {
-                    netRegion.SetOwnership(0);
+                    if (isHost)
+                        netRegion.PublishOwnership(netRegion.GetRemainingOwner(ID));
+                    else
+                        netRegion.SetOwnership(0, claimUnowned: false);
                 }
-                netRegion.RemovePlayer(this);
             }
-            foreach (var netActor in Globals.Actors.Values)
+            foreach (var netActor in Globals.Actors.Values.ToArray())
             {
+                if (netActor == null)
+                    continue;
+
+                netActor.KnownPlayers.RemoveAll(player => player == this);
                 if (netActor.Owner == ID)
                 {
-                    netActor.SetOwnership(0);
+                    if (isHost)
+                        netActor.PublishOwnership(netActor.CanSimulateLocally ? Globals.LocalID : (byte)0);
+                    else
+                        netActor.SetOwnership(0, claimUnowned: false);
                 }
-                netActor.KnownPlayers.Remove(this);
             }
         }
 
@@ -439,19 +487,6 @@ namespace SRMultiplayer.Networking
             m_JetpackAudioActive = active;
         }
 
-        internal void ToggleThirdPerson(bool enable)
-        {
-            foreach (var renderer in SRSingleton<SceneContext>.Instance.Player.GetComponentsInChildren<Renderer>())
-            {
-                renderer.enabled = !enable;
-            }
-            foreach (var renderer in PlayerObj.GetComponentsInChildren<Renderer>())
-            {
-                renderer.enabled = enable;
-            }
-            m_Camera.SetActive(enable);
-        }
-
         public override bool Equals(object other)
         {
             if (other == null || !(other is NetworkPlayer)) return false;
@@ -468,6 +503,5 @@ namespace SRMultiplayer.Networking
         {
             return $"{Username} ({ID})";
         }
-
     }
 }

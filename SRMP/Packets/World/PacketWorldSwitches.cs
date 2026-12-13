@@ -1,10 +1,6 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace SRMultiplayer.Packets
 {
@@ -26,7 +22,7 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(Switches.Count);
-            foreach(var switchData in Switches)
+            foreach (var switchData in Switches)
             {
                 om.Write(switchData.ID);
                 om.Write((byte)switchData.Model.state);
@@ -39,7 +35,7 @@ namespace SRMultiplayer.Packets
 
             Switches = new List<WorldSwitchData>();
             int switchCount = im.ReadInt32();
-            for(int i = 0; i < switchCount; i++)
+            for (int i = 0; i < switchCount; i++)
             {
                 Switches.Add(new WorldSwitchData()
                 {

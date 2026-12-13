@@ -1,4 +1,3 @@
-﻿using Lidgren.Network;
 using SRMultiplayer.Packets;
 using System.Collections;
 using System.Collections.Generic;
@@ -29,7 +28,11 @@ namespace SRMultiplayer.Networking
 
         IEnumerator SetupAnimator()
         {
-            yield return new WaitForEndOfFrame();
+            // Spawn activates the avatar after starting this coroutine. Physics
+            // and incoming animation packets can run before the next frame.
+            parameters = null;
+            yield return null;
+            if (m_Animator == null) yield break;
             // store the m_Animator parameters in a variable - the "Animator.parameters" getter allocates
             // a new parameter array every time it is accessed so we should avoid doing it in a loop
             parameters = m_Animator.parameters
@@ -46,7 +49,7 @@ namespace SRMultiplayer.Networking
 
         void FixedUpdate()
         {
-            if (!IsLocal || !HasLoaded || !m_Animator.enabled)
+            if (!IsLocal || !HasLoaded || m_Animator == null || parameters == null || !m_Animator.enabled)
                 return;
 
             CheckSendRate();
@@ -60,19 +63,17 @@ namespace SRMultiplayer.Networking
                     continue;
                 }
 
-                //NetOutgoingMessage writer = CreateMessage();
-
-                //add the object to the writer but dont send it yet
+                // add the object to the writer but dont send it yet
                 var packet = new PacketPlayerAnimation()
                 {
                     Type = (byte)PacketPlayerAnimation.AnimationType.Layer,
                     ID = Globals.LocalID
                 };
 
-                //add extra parameters
+                // add extra parameters
                 WriteAnimatorLayer(packet, stateHash, normalizedTime, i, layerWeight[i]);
 
-                //send the changes
+                // send the changes
                 packet.Send();
             }
 
@@ -90,12 +91,13 @@ namespace SRMultiplayer.Networking
 
         public void ReadAnimatorLayer(Queue<animateData> im)
         {
-            if (m_Animator == null) return;
+            if (m_Animator == null || parameters == null) return;
 
             int stateHash = im.Dequeue().iData.Value;
             float normalizedTime = im.Dequeue().fData.Value;
             int layerNumber = im.Dequeue().iData.Value;
             float layerWeight = im.Dequeue().fData.Value;
+            if (layerNumber < 0 || layerNumber >= m_Animator.layerCount) return;
 
             if (stateHash != 0 && m_Animator.enabled)
             {
@@ -113,19 +115,18 @@ namespace SRMultiplayer.Networking
             if (Mathf.Abs(previousSpeed - newSpeed) > 0.001f)
             {
                 previousSpeed = newSpeed;
-                //NetOutgoingMessage writer = CreateMessage();
 
-                //add the object to the writer but dont send it yet
+                // add the object to the writer but dont send it yet
                 var packet = new PacketPlayerAnimation()
                 {
                     Type = (byte)PacketPlayerAnimation.AnimationType.Speed,
                     ID = Globals.LocalID
                 };
 
-                //add extra parameters
+                // add extra parameters
                 WriteAnimatorSpeed(packet, newSpeed);
 
-                //send the speed change
+                // send the speed change
                 packet.Send();
             }
         }
@@ -195,14 +196,14 @@ namespace SRMultiplayer.Networking
             {
                 nextSendTime = now + syncInterval;
 
-                //add the object to the writer but dont send it yet
+                // add the object to the writer but dont send it yet
                 var packet = new PacketPlayerAnimation()
                 {
                     Type = (byte)PacketPlayerAnimation.AnimationType.Parameters,
                     ID = Globals.LocalID
                 };
 
-                //add extra parameters
+                // add extra parameters
                 if (WriteParameters(packet))
                 {
                     packet.Send();
@@ -277,8 +278,8 @@ namespace SRMultiplayer.Networking
         }
 
         public void ReadParameters(Queue<animateData> im)
-        {   //make sure 
-            if (m_Animator == null) return;
+        {
+            if (m_Animator == null || parameters == null) return;
 
             bool m_AnimatorEnabled = m_Animator.enabled;
 
@@ -288,7 +289,6 @@ namespace SRMultiplayer.Networking
             {
                 if ((dirtyBits & (1ul << i)) == 0)
                     continue;
-
 
                 AnimatorControllerParameter par = parameters[i];
 
@@ -312,6 +312,5 @@ namespace SRMultiplayer.Networking
                 }
             }
         }
-
     }
 }

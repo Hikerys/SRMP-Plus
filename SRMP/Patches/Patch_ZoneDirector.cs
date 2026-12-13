@@ -1,12 +1,4 @@
-﻿using HarmonyLib;
-using MonomiPark.SlimeRancher.DataModel;
-using SRMultiplayer;
-using SRMultiplayer.Networking;
-using System;
-using System.IO;
-using System.Linq;
-using System.Reflection;
-using UnityEngine;
+using HarmonyLib;
 
 namespace SRMultiplayer.Patches
 {

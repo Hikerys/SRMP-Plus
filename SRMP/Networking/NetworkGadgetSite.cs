@@ -1,9 +1,5 @@
-﻿using SRMultiplayer.Packets;
-using System;
+using SRMultiplayer.Packets;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace SRMultiplayer.Networking
@@ -26,16 +22,16 @@ namespace SRMultiplayer.Networking
         {
             if (Site.HasAttached() && (Site.GetAttachedId() == Gadget.Id.HYDRO_TURRET || Site.GetAttachedId() == Gadget.Id.SUPER_HYDRO_TURRET))
             {
-                if(m_Turrets == null)
+                if (m_Turrets == null)
                 {
                     m_Turrets = Site.gameObject.GetComponentsInChildren<HydroTurret>(true);
                     m_ActualRotations = new Quaternion[m_Turrets.Length];
                     m_PreviousRotations = new Quaternion[m_Turrets.Length];
                     m_LatestRotations = new Quaternion[m_Turrets.Length];
                 }
-                if(IsLocal)
+                if (IsLocal)
                 {
-                    if(AnyChange())
+                    if (AnyChange())
                     {
                         m_LatestPositionTime = Time.time + m_InterpolationPeriod;
                         var data = new List<PacketGadgetTurrets.TurretData>();
@@ -75,9 +71,9 @@ namespace SRMultiplayer.Networking
 
         private bool AnyChange()
         {
-            for(int i = 0; i < m_Turrets.Length; i++)
+            for (int i = 0; i < m_Turrets.Length; i++)
             {
-                if(Vector3.Distance(m_ActualRotations[i].eulerAngles, m_Turrets[i].toRotate.eulerAngles) > 0.1f)
+                if (Vector3.Distance(m_ActualRotations[i].eulerAngles, m_Turrets[i].toRotate.eulerAngles) > 0.1f)
                 {
                     return true;
                 }

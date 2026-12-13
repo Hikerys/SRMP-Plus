@@ -1,10 +1,7 @@
-﻿{
+{
 	"id": "srmp",
-	"name": "Slime Rancher Multiplayer",
-	"version": "0.0.1585",
-	"author": "SatyPardus",
-	"dependencies": [
-
-	]
+	"name": "SRMP+",
+	"version": "26.12.9",
+	"author": "Hikerys",
+	"dependencies": []
 }
-

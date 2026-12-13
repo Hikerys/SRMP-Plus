@@ -1,10 +1,6 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
-using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace SRMultiplayer.Packets
 {
@@ -26,7 +22,7 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(TreasurePods.Count);
-            foreach(var pod in TreasurePods)
+            foreach (var pod in TreasurePods)
             {
                 om.Write(pod.ID);
                 om.Write((byte)pod.Model.state);
@@ -39,7 +35,7 @@ namespace SRMultiplayer.Packets
 
             TreasurePods = new List<TreasurePodData>();
             int podCount = im.ReadInt32();
-            for(int i = 0; i < podCount; i++)
+            for (int i = 0; i < podCount; i++)
             {
                 TreasurePods.Add(new TreasurePodData()
                 {

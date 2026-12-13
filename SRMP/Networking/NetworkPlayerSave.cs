@@ -1,12 +1,8 @@
-﻿using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using System;
 
 namespace SRMultiplayer.Networking
 {
-    [Serializable]
+    [Serializable, Newtonsoft.Json.JsonObject(ItemRequired = Newtonsoft.Json.Required.Always)]
     public struct NetworkPlayerSave
     {
         public string LastUsername;

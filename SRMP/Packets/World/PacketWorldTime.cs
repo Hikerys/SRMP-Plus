@@ -1,9 +1,4 @@
-﻿using Lidgren.Network;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+using Lidgren.Network;
 
 namespace SRMultiplayer.Packets
 {
@@ -14,11 +9,5 @@ namespace SRMultiplayer.Packets
 
         public PacketWorldTime() { }
         public PacketWorldTime(NetIncomingMessage im) { Deserialize(im); }
-
-        public override void Serialize(NetOutgoingMessage om)
-        {
-            base.Serialize(om);
-            SRMP.Log(Time.ToString());
-        }
     }
 }

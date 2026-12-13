@@ -1,10 +1,5 @@
-﻿using Lidgren.Network;
+using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
-using System;
-using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace SRMultiplayer.Packets
 {
@@ -22,7 +17,7 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(Programs.Length);
-            foreach(var program in Programs)
+            foreach (var program in Programs)
             {
                 om.Write(program.target);
                 om.Write(program.source);
@@ -35,7 +30,7 @@ namespace SRMultiplayer.Packets
             base.Deserialize(im);
 
             Programs = new DroneModel.ProgramData[im.ReadInt32()];
-            for(int i = 0; i < Programs.Length; i++)
+            for (int i = 0; i < Programs.Length; i++)
             {
                 Programs[i] = new DroneModel.ProgramData()
                 {

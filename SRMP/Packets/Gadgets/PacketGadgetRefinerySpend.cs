@@ -1,9 +1,5 @@
-﻿using Lidgren.Network;
-using System;
+using Lidgren.Network;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 
 namespace SRMultiplayer.Packets
 {
@@ -20,7 +16,7 @@ namespace SRMultiplayer.Packets
             base.Serialize(om);
 
             om.Write(Amounts.Count);
-            foreach(var data in Amounts)
+            foreach (var data in Amounts)
             {
                 om.Write(data.Key);
                 om.Write(data.Value);
@@ -33,7 +29,7 @@ namespace SRMultiplayer.Packets
 
             Amounts = new Dictionary<ushort, int>();
             int dataCount = im.ReadInt32();
-            for(int i = 0; i < dataCount; i++)
+            for (int i = 0; i < dataCount; i++)
             {
                 Amounts.Add(im.ReadUInt16(), im.ReadInt32());
             }

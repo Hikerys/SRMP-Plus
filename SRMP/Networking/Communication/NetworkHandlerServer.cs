@@ -1,33 +1,47 @@
-﻿using DG.Tweening;
+using DG.Tweening;
 using Lidgren.Network;
 using MonomiPark.SlimeRancher.DataModel;
 using MonomiPark.SlimeRancher.Regions;
-using Newtonsoft.Json.Linq;
 using SRMultiplayer.Packets;
 using System;
 using System.Collections.Generic;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
+#if SRML
 using HarmonyLib;
 using SRMultiplayer.Packets.ModCompat;
+#endif
 using UnityEngine;
 
 namespace SRMultiplayer.Networking
 {
     public static class NetworkHandlerServer
     {
+        internal static NetworkPlayer PacketSender { get; private set; }
+
         public static void HandlePacket(PacketType type, NetIncomingMessage im, NetworkPlayer player)
         {
+            var previousSender = PacketSender;
+            PacketSender = player;
+            bool wasHandlingPacket = Globals.HandlePacket;
             Globals.HandlePacket = true;
-            if (!Globals.PacketSize.ContainsKey(type))
-                Globals.PacketSize.Add(type, 0);
-            Globals.PacketSize[type] += im.LengthBytes;
+            try
+            {
+                DispatchPacket(type, im, player);
+            }
+            finally
+            {
+                PacketSender = previousSender;
+                Globals.HandlePacket = wasHandlingPacket;
+            }
+        }
+
+        private static void DispatchPacket(PacketType type, NetIncomingMessage im, NetworkPlayer player)
+        {
             switch (type)
             {
-                //Player animation
+                // Player animation
                 case PacketType.PlayerAnimation: OnPlayerAnimation(new PacketPlayerAnimation(im), player); break;
-                //Player
+                // Player
                 case PacketType.PlayerLoaded: OnPlayerLoaded(new PacketPlayerLoaded(im), player); break;
                 case PacketType.PlayerPosition: OnPlayerPosition(new PacketPlayerPosition(im), player); break;
                 case PacketType.PlayerCurrency: OnPlayerCurrency(new PacketPlayerCurrency(im), player); break;
@@ -36,7 +50,7 @@ namespace SRMultiplayer.Networking
                 case PacketType.PlayerUpgradeUnlock: OnPlayerUpgradeUnlock(new PacketPlayerUpgradeUnlock(im), player); break;
                 case PacketType.PlayerFX: OnPlayerFX(new PacketPlayerFX(im), player); break;
                 case PacketType.PlayerChat: OnPlayerChat(new PacketPlayerChat(im), player); break;
-                //Actors
+                // Actors
                 case PacketType.ActorSpawn: OnActorSpawn(new PacketActorSpawn(im), player); break;
                 case PacketType.ActorDestroy: OnActorDestroy(new PacketActorDestroy(im), player); break;
                 case PacketType.ActorPosition: OnActorPosition(new PacketActorPosition(im), player); break;
@@ -47,10 +61,10 @@ namespace SRMultiplayer.Networking
                 case PacketType.ActorEmotions: OnActorEmotions(new PacketActorEmotions(im), player); break;
                 case PacketType.ActorFeral: OnActorFeral(new PacketActorFeral(im), player); break;
                 case PacketType.ActorFX: OnActorFX(new PacketActorFX(im), player); break;
-                //Region
+                // Region
                 case PacketType.RegionOwner: OnRegionOwner(new PacketRegionOwner(im), player); break;
                 case PacketType.RegionChange: OnRegionChange(new PacketRegionChange(im), player); break;
-                //LandPlots
+                // LandPlots
                 case PacketType.LandPlotSiloInsert: OnLandPlotSiloInsert(new PacketLandPlotSiloInsert(im), player); break;
                 case PacketType.LandPlotSiloRemove: OnLandPlotSiloRemove(new PacketLandPlotSiloRemove(im), player); break;
                 case PacketType.LandPlotAsh: OnLandPlotAsh(new PacketLandPlotAsh(im), player); break;
@@ -64,13 +78,13 @@ namespace SRMultiplayer.Networking
                 case PacketType.LandPlotSiloAmmoAdd: OnLandPlotSiloAmmoAdd(new PacketLandPlotSiloAmmoAdd(im), player); break;
                 case PacketType.LandPlotSiloAmmoRemove: OnLandPlotSiloAmmoRemove(new PacketLandPlotSiloAmmoRemove(im), player); break;
                 case PacketType.LandPlotSiloAmmoClear: OnLandPlotSiloAmmoClear(new PacketLandPlotSiloAmmoClear(im), player); break;
-                //FX
+                // FX
                 case PacketType.GlobalFX: OnGlobalFX(new PacketGlobalFX(im), player); break;
                 case PacketType.IncinerateFX: OnIncinerateFX(new PacketIncinerateFX(im), player); break;
                 case PacketType.PlayAudio: OnPlayAudio(new PacketPlayAudio(im), player); break;
-                //AccessDoors
+                // AccessDoors
                 case PacketType.AccessDoorOpen: OnAccessDoorOpen(new PacketAccessDoorOpen(im), player); break;
-                //World
+                // World
                 case PacketType.WorldFastForward: OnWorldFastForward(new PacketWorldFastForward(im), player); break;
                 case PacketType.WorldProgress: OnWorldProgress(new PacketWorldProgress(im), player); break;
                 case PacketType.WorldKey: OnWorldKey(new PacketWorldKey(im), player); break;
@@ -83,16 +97,16 @@ namespace SRMultiplayer.Networking
                 case PacketType.WorldCredits: OnWorldCredits(new PacketWorldCredits(im), player); break;
                 case PacketType.WorldMailRead: OnWorldMailRead(new PacketWorldMailRead(im), player); break;
                 case PacketType.WorldMailSend: OnWorldMailSend(new PacketWorldMailSend(im), player); break;
-                //PuzzleSlots
+                // PuzzleSlots
                 case PacketType.PuzzleSlotFilled: OnPuzzleSlotFilled(new PacketPuzzleSlotFilled(im), player); break;
                 case PacketType.PuzzleGateActivate: OnPuzzleGateActivate(new PacketPuzzleGateActivate(im), player); break;
-                //Pedia
+                // Pedia
                 case PacketType.PediaShowPopup: OnPediaShowPopup(new PacketPediaShowPopup(im), player); break;
                 case PacketType.PediaUnlock: OnPediaUnlock(new PacketPediaUnlock(im), player); break;
-                //Fashion
+                // Fashion
                 case PacketType.FashionAttach: OnFashionAttach(new PacketFashionAttach(im), player); break;
                 case PacketType.FashionDetachAll: OnFashionDetachAll(new PacketFashionDetachAll(im), player); break;
-                //gadgets
+                // gadgets
                 case PacketType.GadgetRemove: OnGadgetRemove(new PacketGadgetRemove(im), player); break;
                 case PacketType.GadgetRotation: OnGadgetRotation(new PacketGadgetRotation(im), player); break;
                 case PacketType.GadgetRefinerySpend: OnGadgetRefinerySpend(new PacketGadgetRefinerySpend(im), player); break;
@@ -105,7 +119,7 @@ namespace SRMultiplayer.Networking
                 case PacketType.GadgetSnareAttach: OnGadgetSnareAttach(new PacketGadgetSnareAttach(im), player); break;
                 case PacketType.GadgetSnareGordo: OnGadgetSnareGordo(new PacketGadgetSnareGordo(im), player); break;
                 case PacketType.GadgetEchoNetTime: OnGadgetEchoNetTime(new PacketGadgetEchoNetTime(im), player); break;
-                //Drones
+                // Drones
                 case PacketType.DroneAmmoAdd: OnDroneAmmoAdd(new PacketDroneAmmoAdd(im), player); break;
                 case PacketType.DroneAmmoClear: OnDroneAmmoClear(new PacketDroneAmmoClear(im), player); break;
                 case PacketType.DroneAmmoRemove: OnDroneAmmoRemove(new PacketDroneAmmoRemove(im), player); break;
@@ -115,18 +129,18 @@ namespace SRMultiplayer.Networking
                 case PacketType.DroneStationEnabled: OnDroneStationEnabled(new PacketDroneStationEnabled(im), player); break;
                 case PacketType.DronePosition: OnDronePosition(new PacketDronePosition(im), player); break;
                 case PacketType.DroneActive: OnDroneActive(new PacketDroneActive(im), player); break;
-                //TreasurePods
+                // TreasurePods
                 case PacketType.TreasurePodOpen: OnTreasurePodOpen(new PacketTreasurePodOpen(im), player); break;
-                //Exchanges
+                // Exchanges
                 case PacketType.ExchangeOffer: OnExchangeOffer(new PacketExchangeOffer(im), player); break;
                 case PacketType.ExchangeClear: OnExchangeClear(new PacketExchangeClear(im), player); break;
                 case PacketType.ExchangePrepareDaily: OnExchangePrepareDaily(new PacketExchangePrepareDaily(im), player); break;
                 case PacketType.ExchangeTryAccept: OnExchangeTryAccept(new PacketExchangeTryAccept(im), player); break;
-                //Gordos
+                // Gordos
                 case PacketType.GordoEat: OnGordoEat(new PacketGordoEat(im), player); break;
-                //Oasis
+                // Oasis
                 case PacketType.OasisLive: OnOasisLive(new PacketOasisLive(im), player); break;
-                //Others
+                // Others
                 case PacketType.GingerAction: OnGingerAction(new PacketGingerAction(im), player); break;
                 case PacketType.KookadobaAction: OnKookadobaAction(new PacketKookadobaAction(im), player); break;
                 // Race
@@ -134,15 +148,14 @@ namespace SRMultiplayer.Networking
                 case PacketType.RaceEnd: OnRaceEnd(new PacketRaceEnd(im), player); break;
                 case PacketType.RaceTime: OnRaceTime(new PacketRaceTime(im), player); break;
                 case PacketType.RaceTrigger: OnRaceTrigger(new PacketRaceTrigger(im), player); break;
-                #if SRML
+#if SRML
                 // Mod Compatibility
                 case PacketType.SetNickname: OnSetNickname(new PacketSetNickname(im), player); break;
-                #endif                
+#endif
                 default:
                     SRMP.Log($"Got unhandled packet from {player}:  {type}" + Enum.GetName(typeof(PacketType), type));
                     break;
             }
-            Globals.HandlePacket = false;
         }
 
         #region Race
@@ -207,7 +220,7 @@ namespace SRMultiplayer.Networking
                 else if (packet.Harvest)
                 {
                     node.Node.Harvested();
-                    SRMP.Log($"Kokadoba Harvested {packet.ID}", "SERVER");
+                    SRMP.Log($"Kookadoba Harvested {packet.ID}", "SERVER");
                 }
             }
             packet.SendToAllExcept(player);
@@ -327,16 +340,13 @@ namespace SRMultiplayer.Networking
                                 rewarder.AwardIfType(type);
                             }
 
-                            //trigger fireworks
-                            //get ExchangeEjector
+                            // trigger fireworks
+                            // get ExchangeEjector
                             foreach (var eject in Resources.FindObjectsOfTypeAll<ExchangeEjector>())
                             {
-                                //send off fireworks 
+                                // send off fireworks
                                 SRBehaviour.InstantiateDynamic(eject.awardFX, eject.awardAt.position, eject.awardAt.rotation);
                             }
-
-                            //dont clear out the offer yet, we arent done with it
-                            //SRSingleton<SceneContext>.Instance.ExchangeDirector.ClearOffer(type);
                         }
                         SRSingleton<SceneContext>.Instance.ExchangeDirector.OfferDidChange();
                     }
@@ -751,13 +761,13 @@ namespace SRMultiplayer.Networking
         private static void OnPediaUnlock(PacketPediaUnlock packet, NetworkPlayer player)
         {
             SRSingleton<SceneContext>.Instance.PediaDirector.Unlock(packet.IDs.Select(i => (PediaDirector.Id)i).ToArray());
-            packet.SendToAllExcept(player);
+            packet.SendToAllExcept(player, NetDeliveryMethod.ReliableOrdered);
         }
 
         private static void OnPediaShowPopup(PacketPediaShowPopup packet, NetworkPlayer player)
         {
             SRSingleton<SceneContext>.Instance.PediaDirector.MaybeShowPopup((PediaDirector.Id)packet.ID);
-            packet.SendToAllExcept(player);
+            packet.SendToAllExcept(player, NetDeliveryMethod.ReliableOrdered);
         }
         #endregion
 
@@ -1005,22 +1015,6 @@ namespace SRMultiplayer.Networking
         #region LandPlots
         private static void OnLandPlotSiloAmmoClear(PacketLandPlotSiloAmmoClear packet, NetworkPlayer player)
         {
-            //if (packet.ID.Contains("site"))
-            //{
-            //    if (SRSingleton<SceneContext>.Instance.GameModel.AllGadgetSites().TryGetValue(packet.ID, out GadgetSiteModel site) && site.HasAttached())
-            //    {
-            //        var silocatcher = site.transform.GetComponentInChildren<SiloCatcher>();
-            //        if (silocatcher != null)
-            //        {
-            //            silocatcher.storageSilo.ammo.Clear(packet.Slot);
-            //        }
-            //    }
-            //}
-            //else
-            //{
-            //    var storage = SRSingleton<SceneContext>.Instance.GameModel.AllLandPlots()[packet.ID].gameObj.GetComponentsInChildren<SiloCatcher>().First(c => c.type == (SiloCatcher.Type)packet.Type).storageSilo;
-            //    storage.ammo.Clear(packet.Slot);
-            //}
             if (NetworkAmmo.All.TryGetValue(packet.ID, out NetworkAmmo ammo))
             {
                 ammo.Clear(packet.Slot);
@@ -1035,52 +1029,12 @@ namespace SRMultiplayer.Networking
 
         private static void OnLandPlotSiloAmmoRemove(PacketLandPlotSiloAmmoRemove packet, NetworkPlayer player)
         {
-            //if (packet.ID.Contains("site"))
-            //{
-            //    if (SRSingleton<SceneContext>.Instance.GameModel.AllGadgetSites().TryGetValue(packet.ID, out GadgetSiteModel site) && site.HasAttached())
-            //    {
-            //        var silocatcher = site.transform.GetComponentInChildren<SiloCatcher>();
-            //        if (silocatcher != null)
-            //        {
-            //            silocatcher.storageSilo.ammo.Decrement(packet.Slot, packet.Count);
-            //        }
-            //    }
-            //}
-            //else
-            //{
-            //    var storage = SRSingleton<SceneContext>.Instance.GameModel.AllLandPlots()[packet.ID].gameObj.GetComponentsInChildren<SiloCatcher>().First(c => c.type == (SiloCatcher.Type)packet.Type).storageSilo;
-            //    storage.ammo.Decrement(packet.Slot, packet.Count);
-            //}
-            if (NetworkAmmo.All.TryGetValue(packet.ID, out NetworkAmmo ammo))
-            {
-                ammo.Decrement(packet.Slot, packet.Count);
-                SRMP.Log($"NetworkAmmo remove slot {packet.Slot} (Amount: {packet.Count}) for {packet.ID}", "SERVER");
-            }
-            else
-            {
-                SRMP.Log("NetworkAmmo not found for remove: " + packet.ID, "SERVER");
-            }
-            packet.SendToAllExcept(player);
+            packet.Count = NetworkAmmo.RemoveStored(packet.ID, packet.Slot, packet.Count);
+            if (packet.Count > 0) packet.SendToAllExcept(player);
         }
 
         private static void OnLandPlotSiloAmmoAdd(PacketLandPlotSiloAmmoAdd packet, NetworkPlayer player)
         {
-            //if (packet.ID.Contains("site"))
-            //{
-            //    if (SRSingleton<SceneContext>.Instance.GameModel.AllGadgetSites().TryGetValue(packet.ID, out GadgetSiteModel site) && site.HasAttached())
-            //    {
-            //        var silocatcher = site.transform.GetComponentInChildren<SiloCatcher>();
-            //        if (silocatcher != null)
-            //        {
-            //            silocatcher.storageSilo.ammo.MaybeAddToSpecificSlot((Identifiable.Id)packet.Ident, null, packet.Slot, packet.Count, packet.Overflow);
-            //        }
-            //    }
-            //}
-            //else
-            //{
-            //    var storage = SRSingleton<SceneContext>.Instance.GameModel.AllLandPlots()[packet.ID].gameObj.GetComponentsInChildren<SiloCatcher>().First(c => c.type == (SiloCatcher.Type)packet.Type).storageSilo;
-            //    storage.ammo.MaybeAddToSpecificSlot((Identifiable.Id)packet.Ident, null, packet.Slot, packet.Count, packet.Overflow);
-            //}
             if (NetworkAmmo.All.TryGetValue(packet.ID, out NetworkAmmo ammo))
             {
                 ammo.MaybeAddToSpecificSlot((Identifiable.Id)packet.Ident, null, packet.Slot, packet.Count, packet.Overflow);
@@ -1143,7 +1097,6 @@ namespace SRMultiplayer.Networking
             {
                 var upgrade = (LandPlot.Upgrade)packet.Upgrade;
                 GameObject plotObj = landPlot.gameObj;
-                //SRMP.Log($"Upgrade {plotObj.name} with {upgrade}", "SERVER");
                 if (plotObj != null && !landPlot.HasUpgrade(upgrade))
                 {
                     if (plotObj.activeInHierarchy)
@@ -1290,18 +1243,16 @@ namespace SRMultiplayer.Networking
             {
                 if (packet.Owner == 0 && netRegion.Owner == player.ID)
                 {
-                    netRegion.SetOwnership(0);
-                    packet.SendToAll();
+                    netRegion.PublishOwnership(netRegion.GetRemainingOwner(player.ID));
                 }
-                else if (packet.Owner != 0 && netRegion.Owner == 0)
+                else if (packet.Owner == player.ID && netRegion.Owner == 0 && netRegion.Players.Contains(player))
                 {
-                    netRegion.SetOwnership(packet.Owner);
-                    packet.SendToAll();
+                    netRegion.PublishOwnership(player.ID);
                 }
                 else
                 {
                     packet.Owner = netRegion.Owner;
-                    packet.Send(player);
+                    packet.Send(player, NetDeliveryMethod.ReliableOrdered);
                 }
             }
         }
@@ -1405,7 +1356,6 @@ namespace SRMultiplayer.Networking
                 if (cycle != null)
                 {
                     var state = (ResourceCycle.State)packet.State;
-                    //SRMP.Log($"Resource state for {netActor.name} ({netActor.ID}): {state}", "SERVER");
                     if (state == ResourceCycle.State.RIPE)
                     {
                         cycle.Ripen();
@@ -1463,7 +1413,6 @@ namespace SRMultiplayer.Networking
                 {
                     var cycle = netActor.GetComponentInChildren<ResourceCycle>(true);
                     var joint = netSpawnResource.SpawnResource.SpawnJoints[packet.JointIndex];
-                    //SRMP.Log($"Adding {cycle.name} to {joint.gameObject.GetGameObjectPath()}", "SERVER");
                     cycle?.Attach(joint, new ResourceCycle.AdditionalRipeness(netSpawnResource.SpawnResource.AdditionalRipenessPerSecond), null);
                 }
             }
@@ -1474,7 +1423,6 @@ namespace SRMultiplayer.Networking
                     var cycle = netActor.GetComponentInChildren<ResourceCycle>(true);
                     var spawner = model.gameObj.GetComponentInChildren<SpawnResource>(true);
                     var joint = spawner.SpawnJoints[packet.JointIndex];
-                    //SRMP.Log($"Adding {cycle.name} to {joint.gameObject.GetGameObjectPath()}", "SERVER");
                     cycle?.Attach(joint, new ResourceCycle.AdditionalRipeness(spawner.AdditionalRipenessPerSecond), null);
                 }
             }
@@ -1487,18 +1435,16 @@ namespace SRMultiplayer.Networking
             {
                 if (packet.Owner == 0 && netActor.Owner == player.ID)
                 {
-                    netActor.SetOwnership(0);
-                    packet.SendToAll();
+                    netActor.PublishOwnership(netActor.CanSimulateLocally ? Globals.LocalID : (byte)0);
                 }
-                else if (packet.Owner != 0)
+                else if (packet.Owner == player.ID)
                 {
-                    netActor.SetOwnership(packet.Owner);
-                    packet.SendToAll();
+                    netActor.PublishOwnership(player.ID);
                 }
                 else
                 {
                     packet.Owner = netActor.Owner;
-                    packet.Send(player);
+                    packet.Send(player, NetDeliveryMethod.ReliableOrdered);
                 }
             }
         }
@@ -1518,13 +1464,13 @@ namespace SRMultiplayer.Networking
 
         private static void OnActorDestroy(PacketActorDestroy packet, NetworkPlayer player)
         {
-            if (Globals.Actors.TryGetValue(packet.ID, out NetworkActor netActor))
+            if (Globals.Actors.TryGetValue(packet.ID, out NetworkActor netActor) && netActor.Owner == player.ID)
             {
                 netActor.OnDestroyEffect();
+                Globals.Actors.Remove(netActor.ID);
                 Destroyer.DestroyActor(netActor.gameObject, "NetworkHandlerServer.OnActorDestroy");
 
-                packet.SendToAllExcept(player);
-                Globals.Actors.Remove(netActor.ID);
+                packet.SendToAllExcept(player, NetDeliveryMethod.ReliableOrdered);
             }
         }
 
@@ -1549,13 +1495,12 @@ namespace SRMultiplayer.Networking
                 }
 
                 packet.Owner = player.ID;
-                packet.SendToAllExcept(player);
-
                 Globals.Actors.Add(netActor.ID, netActor);
+                packet.SendToAllExcept(player, NetDeliveryMethod.ReliableOrdered);
             }
             else
             {
-                SRMP.Log($"Dublicate Actor ID: {packet.ID}");
+                SRMP.Log($"Duplicate actor ID: {packet.ID}");
             }
         }
         #endregion
@@ -1651,28 +1596,37 @@ namespace SRMultiplayer.Networking
         {
             if (player.HasLoaded)
             {
+                // Reading dequeues the values. Keep the original payload for
+                // other guests and bind the avatar ID to this connection.
+                packet.ID = player.ID;
+                var values = Globals.Players.Count > 2
+                    ? new Queue<PacketPlayerAnimation.animateData>(packet.internalData)
+                    : packet.internalData;
                 switch (packet.Type)
                 {
                     case (byte)PacketPlayerAnimation.AnimationType.Speed:
-                        player.ReadAnimatorSpeed(packet.internalData);
+                        player.ReadAnimatorSpeed(values);
                         break;
                     case (byte)PacketPlayerAnimation.AnimationType.Layer:
-                        player.ReadAnimatorLayer(packet.internalData);
+                        player.ReadAnimatorLayer(values);
                         break;
                     case (byte)PacketPlayerAnimation.AnimationType.Parameters:
-                        player.ReadParameters(packet.internalData);
+                        player.ReadParameters(values);
                         break;
+                    default:
+                        return;
                 }
 
-                //make the incoming message an out going message
-                packet.SendToAllExcept(player, NetDeliveryMethod.Unreliable);
+                if (Globals.Players.Count > 2)
+                    packet.SendToAllExcept(player, NetDeliveryMethod.Unreliable);
             }
         }
 
         private static void OnPlayerPosition(PacketPlayerPosition packet, NetworkPlayer netPlayer)
         {
-            //get player id from packet in case of a teleport
-            NetworkPlayer player = Globals.Players.Values.FirstOrDefault(p => p.ID.Equals(packet.ID));
+            // Only explicit teleport commands can target a different avatar.
+            if (packet.OnLoad) packet.ID = netPlayer.ID;
+            if (!Globals.Players.TryGetValue(packet.ID, out var player) || player == null) return;
 
             if (player.HasLoaded)
             {
@@ -1692,13 +1646,11 @@ namespace SRMultiplayer.Networking
                     packet.ID = player.ID;
                     packet.SendToAllExcept(netPlayer, NetDeliveryMethod.Unreliable);
                 }
-
-                
             }
         }
 
         private static void OnPlayerLoaded(PacketPlayerLoaded packet, NetworkPlayer player)
-        {      
+        {
             var nicknamesEnabled = Globals.NicknamesModInstalled;
 
             new PacketWorldData()
@@ -1735,11 +1687,11 @@ namespace SRMultiplayer.Networking
             {
                 Gordos = Globals.Gordos.Values.Where(g => g.Gordo.gordoModel != null).Select(g => new PacketGordos.GordoData()
                 {
-                    ID = g.Gordo.id, 
+                    ID = g.Gordo.id,
                     Model = g.Gordo.gordoModel,
-                    #if SRML
+#if SRML
                     NicknameModValue = nicknamesEnabled ? (string)g.GetComponent(AccessTools.TypeByName("Nicknames.GordoNickname")).GetField("Name") : null,
-                    #endif
+#endif
                 }).ToList()
             }.Send(player, NetDeliveryMethod.ReliableOrdered);
 
@@ -1789,13 +1741,15 @@ namespace SRMultiplayer.Networking
             player.HasLoaded = true;
             player.Spawn();
             player.Load();
+            foreach (var member in Globals.Players.Values)
+                if (member != player && member.HasLoaded) member.SendPosition(player);
 
             packet.ID = player.ID;
-            packet.SendToAll();
+            packet.SendToAll(NetDeliveryMethod.ReliableOrdered);
         }
         #endregion
-        
-        #if SRML
+
+#if SRML
         #region Mod Compatibility
         private static void OnSetNickname(PacketSetNickname packet, NetworkPlayer player)
         {
@@ -1804,7 +1758,7 @@ namespace SRMultiplayer.Networking
                 var gordo = Globals.Gordos[packet.gordoId];
 
                 var nicknameGordo = gordo.GetComponent(AccessTools.TypeByName("Nicknames.GordoNickname"));
-                
+
                 nicknameGordo.SetField("Name", packet.nickname);
             }
             else
@@ -1812,13 +1766,13 @@ namespace SRMultiplayer.Networking
                 var slime = Globals.Actors[packet.actorId];
 
                 var nicknameSlime = slime.GetComponent(AccessTools.TypeByName("Nicknames.SlimeNickname"));
-                
+
                 nicknameSlime.SetField("Name", packet.nickname);
             }
-            
+
             packet.SendToAllExcept(player);
         }
         #endregion
-        #endif
+#endif
     }
 }

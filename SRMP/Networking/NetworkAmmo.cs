@@ -1,8 +1,5 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using UnityEngine;
 
 namespace SRMultiplayer.Networking
@@ -31,14 +28,28 @@ namespace SRMultiplayer.Networking
             All[ID] = this;
         }
 
+        // A second collector can drain the slot before a queued removal arrives.
+        // Never call Ammo.Decrement with an empty slot or relay an unapplied amount.
+        internal static int RemoveStored(string id, int index, int requested)
+        {
+            if (string.IsNullOrEmpty(id) || requested <= 0 ||
+                !All.TryGetValue(id, out var ammo) || ammo == null) return 0;
+            var slots = ammo.ammoModel?.slots;
+            if (slots == null || index < 0 || index >= slots.Length || slots[index] == null) return 0;
+            int taken = Math.Min(requested, slots[index].count);
+            if (taken <= 0) return 0;
+            ammo.Decrement(index, taken);
+            return taken;
+        }
+
         private T GetInParent<T>(GameObject obj)
         {
             var cmp = obj.GetComponent<T>();
-            if(cmp != null)
+            if (cmp != null)
             {
                 return cmp;
             }
-            if(obj.transform.parent != null)
+            if (obj.transform.parent != null)
             {
                 return GetInParent<T>(obj.transform.parent.gameObject);
             }
