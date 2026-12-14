@@ -1,4 +1,4 @@
-# SRMP+ 26.12.9
+# SRMP+ 26.12.10
 
 [Русский](README-RU.md) · **English** · [Download](#download) · [Comparison](#compare) · [Install](#setup) · [Play](#play) · [Troubleshooting](#help)
 
@@ -11,7 +11,7 @@
 <a id="download"></a>
 ## Download
 
-**[Windows x64](https://github.com/Hikerys/SRMP-Plus/releases/download/26.12.9/SRMP-Plus-26.12.9-Windows.zip)** · **[Linux x64 with Proton](https://github.com/Hikerys/SRMP-Plus/releases/download/26.12.9/SRMP-Plus-26.12.9-Linux.zip)** · [All release files](https://github.com/Hikerys/SRMP-Plus/releases)
+**[Windows x64](https://github.com/Hikerys/SRMP-Plus/releases/download/26.12.10/SRMP-Plus-26.12.10-Windows.zip)** · **[Linux x64 with Proton](https://github.com/Hikerys/SRMP-Plus/releases/download/26.12.10/SRMP-Plus-26.12.10-Linux.zip)** · [All release files](https://github.com/Hikerys/SRMP-Plus/releases)
 
 Use the same installer for a fresh game or an update. It handles the loader and animations automatically. You need the Windows edition of the first Slime Rancher. Everyone in the room must run the same SRMP+ version.
 
@@ -60,6 +60,7 @@ This comparison uses the linked source revisions of [Saty’s original SRMP](htt
 
 Each new session gets a new code. Steam invitations contain an account identifier. Direct invitations with an address reveal the host’s IP. Direct TCP traffic is unencrypted. Play with trusted friends and keep invitations private.
 
+- The map shows your nickname in gold and your friends’ names in white below their avatars. When players are close together, some names move above the avatars.
 - **F3** toggles compact view. **F4** collapses or expands the panel. **Enter** opens chat and sends a message.
 - In the expanded panel choose **Auto**, **Русский** or **English**. Auto follows the game language and defaults to English for languages other than Russian. Messages written by players stay as typed.
 - Hosts can remove a player from the pause menu. Use **Save & Quit** to leave. When the host leaves, the room closes.

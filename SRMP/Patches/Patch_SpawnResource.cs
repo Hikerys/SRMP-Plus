@@ -26,6 +26,10 @@ namespace SRMultiplayer.Patches
     {
         static bool Prefix(SpawnResource __instance)
         {
+            // PhaseSiteDirector ticks inactive lemon trees, even before Awake has
+            // registered their model. This also happens after the client disconnects.
+            if (__instance.model == null || __instance.ambianceDir == null) return false;
+
             if (!Globals.IsMultiplayer || Globals.HandlePacket) return true;
 
             var netSpawnResource = __instance.GetComponent<NetworkSpawnResource>();

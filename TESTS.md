@@ -1,33 +1,35 @@
-# SRMP+ test report 26.12.9
+# SRMP+ test report 26.12.10
 
-**Multiplayer tested.** Hikerys confirmed live multiplayer in gameplay. The automated release checks also run real instances of the game with a host and two guests. The two forms of testing are recorded separately below.
+**14 December 2026** · Standalone · DLL SHA-256 `599db2f3fa69e2335d0103569fb2922144d50bf3460fdcbbc622747704f3df85`.
 
-**Build checked on 14 December 2026** · Standalone · DLL SHA-256 `87331d5660363b70ca20e1f405ae87265a4b6b6e5d933d613e48cdb68f652a01`.
+## Phase tree update on disconnect
 
-## Setup and automated checks
+The previous DLL with the same version logged a NullReferenceException in SpawnResource.UpdateToTime during guest removal. Forcing the ten-second PhaseSiteDirector update just after client shutdown reproduced the same exception on both a guest’s voluntary departure and host shutdown. Each time, eight inactive phase lemon trees had neither a resource model nor an ambiance director. The original method reads the model’s stored water before checking spawn times.
 
-| Check | Result |
-| --- | --- |
-| Graphical setup | The Linux installer downloaded the upstream archive, verified it, installed the six dependencies and the embedded mod, and backed up replaced files in a temporary game directory. The Windows executable ran under Wine against a prepared directory. Both installed the exact DLL identified above. |
-| Installer tests | Five checks passed for first install, updates, repeat runs, failed downloads, damaged files, rollback after a simulated write failure and selecting the wrong directory. |
-| Python | Six tests passed for translations, placeholders, language switching, calendar versions and release validation. |
-| OfflineChecks | The assembly, resources, version, credits, nickname validation, Cyrillic strings, console filters, inventory parsing and save recovery passed. |
-| DirectChecks | Eight checks passed. They covered IPv4 and short codes, wrong keys, UDP port conflicts, a 4 MiB transfer, ordering, leaving and rejoining, removal, timeout handling and a host restart. The network test accepted 15 guests and refused an extra guest. |
-| SteamChecks | Invitation formatting, account IDs, reassembly of 4 MiB messages, interleaved fragments and malformed input passed in the offline test harness. |
+The mod now checks both dependencies before the network ownership checks. Initialized trees still receive their usual updates, including when inactive.
+
+With the rebuilt DLL, the test driver forced the same update on voluntary departure, on removal by the host and when the host closed the room. All three updates completed with eight uninitialized trees each. No C# exceptions appeared in any of the three Unity logs. Unity still reported render texture cleanup messages on exit.
+
+## Map nicknames
+
+The visual checks used the earlier 26.12.10 DLL, before the resource update fix. A Windows game client running under Proton’s Wine on Linux joined a local Direct session with a second instance. The host rendered the map in a virtual display. Tests used disposable profiles with no external network access.
+
+Five screenshots at 800×600 and 1440×900 covered two players together at the ranch, separate positions, a zoom change and reopening the map with a 30-character Cyrillic nickname. The visual test unlocked the map and moved the guest marker to sample different terrain. The game’s OpenSans SDF font displayed the Cyrillic names, including Ё. When the two markers coincided, the names appeared above and below them. The room panel stayed hidden while viewing the map.
+
+For each screenshot, the brightest text pixel and median luminance inside each plate gave contrast ratios of 12.2–12.3 to 1 for the local player and 15.3–15.8 to 1 for the guest. These are measurements of the sampled areas, not a guarantee for every display.
+
+## Automated checks
+
+- Six Python tests passed for localization, versioning and release validation.
+- OfflineChecks verified assembly and menu versions, embedded resources, nicknames, Cyrillic chat, console filters, inventory parsing and save recovery.
+- Eight DirectChecks passed, including joining, leaving, reconnecting, timeouts, transfer ordering and the 15-guest limit.
+- SteamChecks passed offline invitation and message reassembly tests.
+- Five Go installer tests passed for installation, updates, download verification, rollback and directory validation.
 
 ## In-game multiplayer
 
-The automated scenario runs the Windows edition of Slime Rancher in three processes under Proton, with independent test profiles, a shared loopback network and graphics disabled. The game uses the verified installer output. A separate test driver coordinates play. It is excluded from the player downloads.
+The integration driver ran the game headlessly with a host and two guests in separate test profiles. Each process checked that the map showed all three nicknames without overlapping labels. The host opened the map again with two players and kept it open during the guest’s return. The third nickname appeared without reopening the map.
 
-All three processes passed and returned to the main menu. The driver checked local animations, the closed-by-default console, nicknames, position and animation synchronization, language changes, chat, Slimepedia messages and silo withdrawals. Five interrupted inventory deductions rolled back. All three processes reported identical network IDs for six tabby slimes.
+The scenario also checked animation, chat, language changes, silo withdrawals, inventory rollback, synchronized actor IDs, rejoining with seven carrots, guest removal and returning to the main menu. All three processes reached PASS.
 
-A guest returned to the menu, rejoined using a short code and recovered seven carrots. Chat continued to work after the rejoin. The host removed the other guest and closed the room. All three logs contained a PASS marker and no unhandled C# exceptions.
-
-## Scope and observations
-
-- The live multiplayer confirmation comes from Hikerys. The automated test of this DLL used Direct on one computer. Steam invitation and message handling were checked separately with offline tests.
-- A guest logged a duplicate actor ID during world loading. The handler skipped the duplicate. The six test slimes remained consistent across all players.
-- Unity logged camera texture cleanup messages on exit. Missing external services and telemetry connections are expected with the isolated test network.
-- The 15-guest limit was tested at the transport layer. The full game scenario used three players. The Windows graphical installer was checked through Wine. Native Windows and SRML gameplay are outside this automated run.
-
-See BUILD.md and integration/unity/README.md in the source archive for reproduction steps.
+These runs used local Direct connections. Live Steam sessions, native Windows, SRML and a full 16-player map were outside this test. Installer tests used fixtures. See BUILD.md and integration/unity/README.md for reproduction steps.

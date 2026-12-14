@@ -17,7 +17,7 @@ def main():
     refs = [args.framework / (name + ".dll") for name in ("mscorlib", "System", "System.Core")]
     refs.extend((args.framework / "Facades").glob("*.dll"))
     refs.extend(args.managed / (name + ".dll") for name in (
-        "UnityEngine", "UnityCoreMod", "Assembly-CSharp", "Assembly-CSharp-firstpass", "0Harmony"
+        "UnityEngine", "UnityEngine.UI", "Unity.TextMeshPro", "UnityCoreMod", "Assembly-CSharp", "Assembly-CSharp-firstpass", "0Harmony"
     ))
     refs.extend(args.managed.glob("UnityEngine.*Module.dll"))
     refs.append(args.srmp)

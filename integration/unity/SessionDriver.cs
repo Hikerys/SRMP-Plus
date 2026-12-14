@@ -144,6 +144,42 @@ public sealed class SessionDriver : MonoBehaviour
         Step("language default=" + culture + " selected=" + Loc.Language);
     }
 
+    private static void ToggleMap(bool open)
+    {
+        var map = SRSingleton<Map>.Instance;
+        if (open)
+            HarmonyLib.AccessTools.Method(typeof(Map), "OpenMap").Invoke(map, new object[] { ZoneDirector.Zone.NONE });
+        else
+            HarmonyLib.AccessTools.Method(typeof(Map), "CloseMap").Invoke(map, null);
+    }
+
+    private IEnumerator CheckMapNames()
+    {
+        yield return null;
+        yield return null;
+        var ui = SRSingleton<Map>.Instance.GetComponentInChildren<MapUI>();
+        var names = ui.GetComponentsInChildren<TMPro.TextMeshProUGUI>()
+            .Where(t => t.transform.parent.name == "SRMP Map Name").ToArray();
+        if (!names.Select(t => t.text).OrderBy(n => n).SequenceEqual(
+                Globals.Players.Values.Select(p => p.Username).OrderBy(n => n)))
+        {
+            Fail("map nicknames mismatch: " + string.Join(", ", names.Select(t => t.text)));
+            yield break;
+        }
+        var bounds = names.Select(t => new Rect(Vector2.zero, t.rectTransform.rect.size)
+            { center = t.transform.parent.localPosition }).ToArray();
+        for (int i = 0; i < names.Length; ++i)
+        {
+            if (names[i].raycastTarget || names[i].richText ||
+                bounds.Take(i).Any(other => other.Overlaps(bounds[i])))
+            {
+                Fail("map nickname layout or input mismatch");
+                yield break;
+            }
+        }
+        Step("map nicknames passed, players=" + names.Length);
+    }
+
     private IEnumerator TestNotifications()
     {
         bool host = role == "host";
@@ -244,6 +280,38 @@ public sealed class SessionDriver : MonoBehaviour
         }
     }
 
+    private static int shutdownTicks;
+
+    // Force the ten-second phase tree tick into the last frame of the guest world.
+    private static void ProbePhaseSites()
+    {
+        var director = FindObjectOfType<PhaseSiteDirector>();
+        if (!director) return;
+        var sites = (IEnumerable)HarmonyLib.AccessTools.Field(typeof(PhaseSiteDirector), "occupiedPhaseSites").GetValue(director);
+        var treeField = HarmonyLib.AccessTools.Field(typeof(PhaseSite), "phaseableObject");
+        var modelField = HarmonyLib.AccessTools.Field(typeof(SpawnResource), "model");
+        int pending = 0;
+        foreach (PhaseSite site in sites)
+        {
+            var tree = (PhaseableObject)treeField.GetValue(site);
+            var spawner = tree ? tree.GetComponent<SpawnResource>() : null;
+            if (spawner && !spawner.isActiveAndEnabled && modelField.GetValue(spawner) == null)
+                ++pending;
+        }
+        HarmonyLib.AccessTools.Field(typeof(PhaseSiteDirector), "nextSpawnableResourceUpdate").SetValue(director, -1f);
+        try
+        {
+            HarmonyLib.AccessTools.Method(typeof(PhaseSiteDirector), "Update").Invoke(director, null);
+            if (pending > 0) ++shutdownTicks;
+            Debug.Log("[TEST] shutdown phase tick completed, pending trees=" + pending);
+        }
+        catch (TargetInvocationException ex)
+        {
+            // Let the client finish disconnecting. The missing tick fails the test in the menu.
+            Debug.LogException(ex.InnerException);
+        }
+    }
+
     private IEnumerator Start()
     {
         var args = Environment.GetCommandLineArgs();
@@ -252,6 +320,9 @@ public sealed class SessionDriver : MonoBehaviour
         count = int.Parse(args[at + 3]);
         folder = Path.Combine(Directory.GetParent(Environment.CurrentDirectory).FullName, "probes", args[at + 2]);
         Directory.CreateDirectory(folder);
+        new HarmonyLib.Harmony("srmp.test.shutdown").Patch(
+            HarmonyLib.AccessTools.Method(typeof(NetworkClient), "Shutdown"),
+            postfix: new HarmonyLib.HarmonyMethod(typeof(SessionDriver), nameof(ProbePhaseSites)));
         Step("initial menu");
         Application.targetFrameRate = 30;
         while (!Menu() || Globals.UserData.UUID == Guid.Empty) yield return null;
@@ -293,6 +364,9 @@ public sealed class SessionDriver : MonoBehaviour
         Signal("synced." + role);
         while (!Has("synced.host") || !Has("synced.guest") || (count == 3 && !Has("synced.third"))) yield return null;
         yield return new WaitForSecondsRealtime(1.0f);
+        ToggleMap(true);
+        yield return CheckMapNames();
+        ToggleMap(false);
         var hostPosition = Globals.Players.Values.Single(p => p.Username == Host).transform.position;
         if (role == "host")
         {
@@ -361,8 +435,18 @@ public sealed class SessionDriver : MonoBehaviour
         {
             while (Globals.Players.Count != count - 1) yield return null;
             Step("roster after departure=" + Globals.Players.Count);
-            if (role == "host") Signal("departed");
+            if (role == "host")
+            {
+                ToggleMap(true);
+                yield return CheckMapNames();
+                Signal("departed");
+            }
             while (!Synced()) yield return null;
+            if (role == "host")
+            {
+                yield return CheckMapNames();
+                ToggleMap(false);
+            }
         }
         while (!Saw(Guest + ": " + Rejoined)) yield return null;
         Step("chat after rejoin");
@@ -383,6 +467,11 @@ public sealed class SessionDriver : MonoBehaviour
         if (role == "third" && MultiplayerUI.Instance.kickData?.reason != PacketKickClient.Reason.Kicked)
         {
             Fail("expected explicit kick");
+            yield break;
+        }
+        if (role != "host" && shutdownTicks != (role == "guest" ? 2 : 1))
+        {
+            Fail("missing phase tree update on disconnect, successful ticks=" + shutdownTicks);
             yield break;
         }
         if (Globals.Players.Count != 0) { Fail("stale players"); yield break; }

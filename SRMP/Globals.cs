@@ -8,7 +8,7 @@ namespace SRMultiplayer
 {
     public static class Globals
     {
-        public const string DisplayVersion = "26.12.9";
+        public const string DisplayVersion = "26.12.10";
         public static readonly int Version = EncodeVersion(DisplayVersion);
 
         // Reserve 16 bits for the monthly counter following the year and month.

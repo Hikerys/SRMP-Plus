@@ -135,6 +135,7 @@ public class MultiplayerUI : SRSingleton<MultiplayerUI>
     private void OnGUI()
     {
         if (SceneManager.GetActiveScene().buildIndex < 2 || MultiplayerSession.Instance == null) return;
+        if (Globals.GameLoaded && SRSingleton<Map>.Instance != null && SRSingleton<Map>.Instance.mapUI.gameObject.activeInHierarchy) return;
         if (Globals.IsMultiplayer ? Globals.PauseState != PauseState.Pause :
             !Levels.isMainMenu() && (!Globals.GameLoaded || Globals.PauseState != PauseState.Pause)) return;
 

@@ -62,6 +62,9 @@ namespace SRMultiplayer.Patches
     {
         static void Postfix(MapUI __instance)
         {
+            if (Globals.IsMultiplayer && !__instance.GetComponent<MapPlayerNames>())
+                __instance.gameObject.AddComponent<MapPlayerNames>();
+
             // Fix input mode not refreshing after dying
             SRInput.instance.SetInputMode(SRInput.InputMode.PAUSE);
         }

@@ -81,6 +81,7 @@ namespace SRMultiplayer.Networking
         private Transform m_LeftHandTarget;
         private WeaponVacuum m_WeaponVacuum;
 
+        internal DisplayOnMap MapDisplay { get; private set; }
         public GameObject PlayerObj;
         public GameObject VacFX;
         public GameObject AirBurstFX;
@@ -218,6 +219,8 @@ namespace SRMultiplayer.Networking
 
             m_WeaponVacuum = SRSingleton<SceneContext>.Instance.player.GetComponentInChildren<WeaponVacuum>();
 
+            var realMarker = SRSingleton<SceneContext>.Instance.player.GetComponent<PlayerDisplayOnMap>();
+            MapDisplay = realMarker;
             if (!IsLocal)
             {
                 var barrel = PlayerObj.transform.FindDisabled("bone_barrel");
@@ -255,12 +258,12 @@ namespace SRMultiplayer.Networking
                 VacFX.transform.localScale = new Vector3(.05f, .05f, .05f);
                 VacFX.transform.localPosition = new Vector3(0, 0, 0);
 
-                var realMarker = SRSingleton<SceneContext>.Instance.player.GetComponent<PlayerDisplayOnMap>();
                 m_RegionMember = PlayerObj.AddComponent<RegionMember>();
                 var mapDisplay = PlayerObj.AddComponent<NetworkPlayerDisplayOnMap>();
                 m_RegionMember.canHibernate = false;
                 m_RegionMember.actorModel = new PlayerModel();
 
+                MapDisplay = mapDisplay;
                 mapDisplay.Player = this;
                 mapDisplay.Member = m_RegionMember;
                 mapDisplay.markerPrefab = realMarker.markerPrefab;

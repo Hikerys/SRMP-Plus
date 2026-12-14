@@ -22,4 +22,8 @@ For two processes, omit the third command and change the final argument to 2. Ve
 
 The driver checks animation loading, the default console state, language selection and persistence, chat and Slimepedia messages. The host checks a silo with an empty slot, a partial withdrawal, a duplicate request, reopening the pause menu and a destroyed object.
 
+The driver opens the map on each peer at the ranch, checks that the visible nicknames match the roster and do not overlap, and checks the host’s map again while a guest rejoins.
+
+On each guest the driver forces the periodic phase tree update immediately after client shutdown, while the ranch scene still exists. Each tick must include at least one inactive tree without a resource model and finish without an exception. The returning guest must complete two ticks (leaving and host shutdown). In a three-player session the removed guest must complete one. Check the logs for `shutdown phase tick completed`.
+
 A test-only Harmony patch interrupts five guest inventory deductions. The driver checks rollback, then expels six tabby slimes and compares object counts, ownership and network identifiers across processes. The guest leaves and rejoins by short code with seven carrots restored. In the three-process test the host removes the other guest. All processes must return to the menu with the session cleared.
